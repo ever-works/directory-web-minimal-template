@@ -177,8 +177,9 @@ never edited. Repository variables:
 | `CLOUDFLARE_DEPLOY_RUNNER` | `ubuntu-latest` | runner label |
 
 Inputs: `environment` (only `production`: a directory has one Worker, so any other value stops the deploy instead
-of replacing the live site), `commit_sha` (a full commit id of the dispatched branch to deploy instead of its head,
-e.g. a rollback) and `pr_number` (logged only).
+of replacing the live site), `commit_sha` (a full commit id to deploy instead of the branch head, e.g. a rollback;
+Ever Works sends one of the dispatched branch, and a commit older than the deploy files stops the deploy) and
+`pr_number` (logged only).
 
 Spec and edge cases: `.specify/features/cloudflare-deploy.md`.
 

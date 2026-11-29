@@ -35,9 +35,10 @@ name: Cloudflare deployment
 # override.
 #
 # Inputs: `environment` (only `production`: a directory has one Worker, so another environment would replace the
-# live site); `commit_sha` deploys that commit (a full commit id) of the dispatched branch instead of its head, e.g. a
-# rollback; `pr_number` is logged only. Ever Works sends `commit_sha` / `pr_number` when it has them, and GitHub
-# refuses a dispatch whose inputs the workflow does not declare (HTTP 422).
+# live site); `commit_sha` deploys that commit (a full commit id of this repository; Ever Works sends one of the
+# dispatched branch) instead of the branch head, e.g. a rollback; `pr_number` is logged only. Ever Works sends
+# `commit_sha` / `pr_number` when it has them, and GitHub refuses a dispatch whose inputs the workflow does not
+# declare (HTTP 422). A commit older than the deploy files the steps below read stops the deploy with an error.
 
 on:
   workflow_dispatch:
@@ -48,7 +49,7 @@ on:
         default: production
         type: string
       commit_sha:
-        description: 'Commit of the dispatched branch to deploy (default: its head)'
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
         required: false
         type: string
       pr_number:
@@ -128,6 +129,23 @@ jobs:
         with:
           # Empty = the dispatched branch (or the pushed commit).
           ref: ${{ inputs.commit_sha }}
+
+      # A rollback runs this workflow on an older tree: stop with a clear error when that tree lacks the files the
+      # deploy steps below read.
+      - name: Check the commit has the deploy files
+        if: ${{ inputs.commit_sha != '' }}
+        env:
+          MCP_ENABLED: ${{ vars.MCP_ENABLED || 'true' }}
+        run: |
+          missing=""
+          [ -f apps/web/scripts/cloudflare-route.ts ] || missing="$missing apps/web/scripts/cloudflare-route.ts"
+          if [ "$MCP_ENABLED" != "false" ] && [ ! -f apps/web/src/worker/mcp-worker.ts ]; then
+            missing="$missing apps/web/src/worker/mcp-worker.ts"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::commit_sha predates the Cloudflare deploy files this workflow needs:$missing"
+            exit 1
+          fi
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6

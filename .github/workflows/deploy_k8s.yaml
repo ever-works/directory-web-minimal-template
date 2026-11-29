@@ -7,8 +7,9 @@ name: Kubernetes Deployment
 #
 # Inputs: `environment` (only `production`: every object is named after the
 # repository alone, so another environment would replace the production one);
-# `commit_sha` deploys that commit (a full commit id) of the dispatched branch
-# instead of its head, e.g. a rollback; `pr_number` is logged only. Ever Works
+# `commit_sha` deploys that commit (a full commit id of this repository; Ever
+# Works sends one of the dispatched branch) instead of the branch head, e.g. a
+# rollback; `pr_number` is logged only. Ever Works
 # sends `commit_sha` / `pr_number` when it has them, and GitHub refuses a
 # dispatch whose inputs the workflow does not declare (HTTP 422).
 
@@ -16,12 +17,12 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target environment (production, staging, …)'
+        description: 'Target environment (only production)'
         required: true
         type: string
         default: production
       commit_sha:
-        description: 'Commit of the dispatched branch to deploy (default: its head)'
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
         required: false
         type: string
       pr_number:
@@ -87,11 +88,11 @@ jobs:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
-          echo "Deploying to $TARGET_ENVIRONMENT"
           if [ "$TARGET_ENVIRONMENT" != "production" ]; then
             echo "::error::Only production deploys to an own cluster are supported: the objects are named after the repository alone, so a '$TARGET_ENVIRONMENT' deploy would replace production."
             exit 1
           fi
+          echo "Deploying to $TARGET_ENVIRONMENT"
           sha_re='^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$'
           # [[ =~ ]] matches the whole value (grep would pass a value with a matching line).
           if [ -n "$COMMIT_SHA" ] && ! [[ "$COMMIT_SHA" =~ $sha_re ]]; then

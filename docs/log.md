@@ -12,7 +12,8 @@ undeclared input (HTTP 422), so those deploys never started.
 
 - **Inputs:** all four declare `commit_sha` and `pr_number`; `deploy_prod.yaml` passes them on.
   `commit_sha` must be a full commit id and is checked out instead of the branch head; `pr_number` is only logged.
-  `deploy_k8s.yaml` tags and labels the image with the commit it built.
+  `deploy_k8s.yaml` tags and labels the image with the commit it built. On Cloudflare, a commit older than the deploy
+  files the workflow reads (`scripts/cloudflare-route.ts`, `src/worker/mcp-worker.ts`) stops with a clear error.
 - **Production only on Cloudflare and Kubernetes:** a directory has one Worker, and the Kubernetes objects are named
   after the repository alone, so a non-production deploy would replace the live site. Both now stop with an error
   instead (before, a preview dispatch with `pr_number` failed on the undeclared input, and one without it replaced

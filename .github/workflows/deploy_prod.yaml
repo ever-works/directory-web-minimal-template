@@ -30,7 +30,7 @@ on:
         default: production
         type: string
       commit_sha:
-        description: 'Commit of the dispatched branch to deploy (default: its head)'
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
         required: false
         type: string
       pr_number:
