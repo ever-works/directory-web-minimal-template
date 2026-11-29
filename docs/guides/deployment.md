@@ -176,6 +176,10 @@ never edited. Repository variables:
 | `MCP_ENABLED` | `true` | `false` publishes an assets-only Worker without `/mcp` |
 | `CLOUDFLARE_DEPLOY_RUNNER` | `ubuntu-latest` | runner label |
 
+Inputs: `environment` (only `production`: a directory has one Worker, so any other value stops the deploy instead
+of replacing the live site), `commit_sha` (a full commit id of the dispatched branch to deploy instead of its head,
+e.g. a rollback) and `pr_number` (logged only).
+
 Spec and edge cases: `.specify/features/cloudflare-deploy.md`.
 
 ### GitHub Pages

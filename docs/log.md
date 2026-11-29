@@ -3,6 +3,22 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-11-29 — Deploy workflows accept the platform's `commit_sha` / `pr_number` inputs
+
+The Ever Works platform dispatches the deploy workflows with `environment` and, when it has them, `commit_sha`
+(a rollback or a given commit) and `pr_number` (a preview). `deploy_cloudflare.yaml`, `deploy_vercel.yaml`,
+`deploy_k8s.yaml` and `deploy_prod.yaml` declared only `environment`, and GitHub refuses a dispatch with an
+undeclared input (HTTP 422), so those deploys never started.
+
+- **Inputs:** all four declare `commit_sha` and `pr_number`; `deploy_prod.yaml` passes them on.
+  `commit_sha` must be a full commit id and is checked out instead of the branch head; `pr_number` is only logged.
+  `deploy_k8s.yaml` tags and labels the image with the commit it built.
+- **Production only on Cloudflare and Kubernetes:** a directory has one Worker, and the Kubernetes objects are named
+  after the repository alone, so a non-production deploy would replace the live site. Both now stop with an error
+  instead (before, a preview dispatch with `pr_number` failed on the undeclared input, and one without it replaced
+  the live site). Vercel keeps its preview environment.
+- **Vercel:** the environment name, which later steps put into `vercel` commands, must be a plain name.
+
 ## 2026-11-22 — Cloudflare deploy: Workers route fallback past 100 custom domains per zone
 
 The `ever.works` zone reached Cloudflare's limit of 100 Workers Custom Domains, and the next directory deploy failed
