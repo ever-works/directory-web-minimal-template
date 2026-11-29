@@ -33,20 +33,40 @@ name: Cloudflare deployment
 # (or started by hand from the Actions tab). It runs on a GitHub-hosted runner by default so that a burst of
 # directory deploys does not land on the self-hosted pool; set the `CLOUDFLARE_DEPLOY_RUNNER` variable to
 # override.
+#
+# Inputs: `environment` (only `production`: a directory has one Worker, so another environment would replace the
+# live site); `commit_sha` deploys that commit (a full commit id of this repository; Ever Works sends one of the
+# dispatched branch) instead of the branch head, e.g. a rollback; `pr_number` is logged only. Ever Works sends
+# `commit_sha` / `pr_number` when it has them, and GitHub refuses a dispatch whose inputs the workflow does not
+# declare (HTTP 422). A commit older than the deploy files the steps below read stops the deploy with an error.
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Environment label (production, preview, staging)'
+        description: 'Environment (only production: one Worker per directory)'
         required: false
         default: production
+        type: string
+      commit_sha:
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
+        required: false
+        type: string
+      pr_number:
+        description: 'Pull request number, for the log'
+        required: false
         type: string
   workflow_call:
     inputs:
       environment:
         required: false
         default: production
+        type: string
+      commit_sha:
+        required: false
+        type: string
+      pr_number:
+        required: false
         type: string
 
 permissions:
@@ -75,7 +95,19 @@ jobs:
           DATA_REPOSITORY_NAME: ${{ secrets.DATA_REPOSITORY }}
           TARGET_REPOSITORY: ${{ github.repository }}
           TARGET_ENVIRONMENT: ${{ inputs.environment || 'production' }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
+          if [ "$TARGET_ENVIRONMENT" != "production" ]; then
+            echo "::error::Only production deploys are supported: a directory has one Worker, so a '$TARGET_ENVIRONMENT' deploy would replace the live site."
+            exit 1
+          fi
+          sha_re='^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$'
+          # [[ =~ ]] matches the whole value (grep would pass a value with a matching line).
+          if [ -n "$COMMIT_SHA" ] && ! [[ "$COMMIT_SHA" =~ $sha_re ]]; then
+            echo "::error::commit_sha is not a full commit id"
+            exit 1
+          fi
           missing=""
           [ -n "$CLOUDFLARE_TOKEN" ] || missing="$missing CLOUDFLARE_TOKEN"
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
@@ -90,8 +122,30 @@ jobs:
             *[!a-z0-9-]*|-*|*-) echo "::error::CLOUDFLARE_WORKER_NAME must be lowercase letters, digits and hyphens"; exit 1 ;;
           esac
           echo "Deploying $TARGET_REPOSITORY ($TARGET_ENVIRONMENT) to https://$CLOUDFLARE_HOSTNAME as Worker $CLOUDFLARE_WORKER_NAME"
+          if [ -n "$COMMIT_SHA" ]; then echo "Commit: $COMMIT_SHA"; fi
+          if [ -n "$PR_NUMBER" ]; then echo "Pull request: #${PR_NUMBER//[^0-9]/}"; fi
 
       - uses: actions/checkout@v7
+        with:
+          # Empty = the dispatched branch (or the pushed commit).
+          ref: ${{ inputs.commit_sha }}
+
+      # A rollback runs this workflow on an older tree: stop with a clear error when that tree lacks the files the
+      # deploy steps below read.
+      - name: Check the commit has the deploy files
+        if: ${{ inputs.commit_sha != '' }}
+        env:
+          MCP_ENABLED: ${{ vars.MCP_ENABLED || 'true' }}
+        run: |
+          missing=""
+          [ -f apps/web/scripts/cloudflare-route.ts ] || missing="$missing apps/web/scripts/cloudflare-route.ts"
+          if [ "$MCP_ENABLED" != "false" ] && [ ! -f apps/web/src/worker/mcp-worker.ts ]; then
+            missing="$missing apps/web/src/worker/mcp-worker.ts"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::commit_sha predates the Cloudflare deploy files this workflow needs:$missing"
+            exit 1
+          fi
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
