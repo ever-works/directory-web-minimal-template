@@ -17,6 +17,17 @@ Kustomize dependency on the runner — the workflow is the only consumer.
 | `ingress.yaml`    | only when `K8S_INGRESS_HOST` is set | networking.k8s.io/v1; nginx/traefik/generic strategies. |
 | `pull-secret.yaml`| only for private registries (Docker Hub, generic) | dockerconfigjson Secret. |
 
+## Cluster access
+
+| Secret               | Use |
+| -------------------- | --- |
+| `K8S_TOKEN`          | The kubeconfig. Required: the workflow stops before the image build when it is not set. |
+| `K8S_KUBE_CONTEXT`   | Optional context to use (`kubectl config use-context`); unset = the kubeconfig's current-context. |
+| `K8S_CLUSTER_SOURCE` | Set by the platform. Any value but `custom-kubeconfig` (a platform-managed cluster, which the platform deploys itself) stops the workflow before the build; unset = a repository set up by hand. |
+
+Only `environment: production` is deployed: every object is named after the
+repository, so another environment would replace the production one.
+
 ## Variables substituted by the workflow
 
 | Variable                | Source                        |

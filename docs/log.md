@@ -3,6 +3,17 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-11-30 — Kubernetes deploy checks; no build attestations
+
+- **`deploy_k8s.yaml`:** before the image build it now stops when the `K8S_TOKEN` kubeconfig is not set, or when
+  `K8S_CLUSTER_SOURCE` names a platform-managed cluster (the platform deploys those itself; unset = a repository
+  set up by hand). The `K8S_KUBE_CONTEXT` the platform pushes is now applied (`kubectl config use-context`); before,
+  the kubeconfig's current-context was always used. Same checks as the classic template's workflow.
+- **`k8s-build.yml`:** the image build sets `provenance: false` and `sbom: false`, as `deploy_k8s.yaml` already did.
+  On a public repository the provenance attestation is public and records the build arguments. Images built before
+  this change keep theirs.
+- **Docs:** `.deploy/k8s-platform/README.md` lists the cluster-access secrets.
+
 ## 2026-11-29 — Deploy workflows accept the platform's `commit_sha` / `pr_number` inputs
 
 The Ever Works platform dispatches the deploy workflows with `environment` and, when it has them, `commit_sha`
