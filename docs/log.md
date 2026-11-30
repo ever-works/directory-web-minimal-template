@@ -8,7 +8,7 @@ sidebar_label: "Change Log"
 - **`deploy_vercel.yaml`:** no step passes `VERCEL_TOKEN` as an argument any more, where any other process on a
   shared self-hosted runner can read it (`/proc/<pid>/cmdline`, `ps`). The `vercel` commands (`link`, `env rm`,
   `env add`, `pull`, `deploy`, `build`) drop `--token`: the CLI reads `VERCEL_TOKEN` from the job environment
-  (supported since vercel 50.12.1; the workflow installs `vercel@latest`). The four `curl` calls to the Vercel API
+  (read on its own since vercel 50.42.0; the workflow installs `vercel@latest`). The four `curl` calls to the Vercel API
   read their `Authorization` header from stdin (`-H @-`, fed by the `printf` builtin) instead of `-H "...$VERCEL_TOKEN"`.
   An empty `VERCEL_TOKEN` now stops the run in "Install Vercel CLI", before any API call: without the variable the
   CLI would fall back to a login stored on the runner.
