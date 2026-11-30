@@ -1,9 +1,10 @@
 name: Kubernetes Deployment
 
 # Dispatched by the Ever Works platform via @ever-works/k8s-plugin's
-# `getWorkflowFilenames()`. The platform pushes the secrets this workflow
-# reads (KUBECONFIG, K8S_TOKEN, K8S_NAMESPACE, registry creds, etc.) before
-# triggering the dispatch.
+# `getWorkflowFilenames()` for a bring-your-own cluster. The platform pushes
+# the secrets this workflow reads (K8S_TOKEN = the kubeconfig,
+# K8S_KUBE_CONTEXT, K8S_CLUSTER_SOURCE, K8S_NAMESPACE, registry creds, etc.)
+# before triggering the dispatch.
 #
 # Inputs: `environment` (only `production`: every object is named after the
 # repository alone, so another environment would replace the production one);
@@ -87,7 +88,24 @@ jobs:
           TARGET_ENVIRONMENT: ${{ inputs.environment }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          HAS_KUBECONFIG: ${{ secrets.K8S_TOKEN != '' }}
+          CLUSTER_SOURCE: ${{ secrets.K8S_CLUSTER_SOURCE }}
         run: |
+          # Fail before the image build, not after it.
+          # The platform deploys its own clusters server-side; a K8S_TOKEN
+          # left in a repository whose Work now targets one of them must
+          # not be used from here. (Unset = a repository set up by hand.)
+          # Checked first: such a repository usually has no K8S_TOKEN, and
+          # "no kubeconfig" would point at the wrong fix. The value is not
+          # printed: GitHub masks secret values in the log anyway.
+          if [ -n "$CLUSTER_SOURCE" ] && [ "$CLUSTER_SOURCE" != "custom-kubeconfig" ]; then
+            echo "::error::This repository's Work deploys to a platform-managed cluster (K8S_CLUSTER_SOURCE is not custom-kubeconfig); the platform applies it, not this workflow."
+            exit 1
+          fi
+          if [ "$HAS_KUBECONFIG" != "true" ]; then
+            echo "::error::No kubeconfig: the K8S_TOKEN secret is not set."
+            exit 1
+          fi
           if [ "$TARGET_ENVIRONMENT" != "production" ]; then
             echo "::error::Only production deploys to an own cluster are supported: the objects are named after the repository alone, so a '$TARGET_ENVIRONMENT' deploy would replace production."
             exit 1
@@ -356,12 +374,20 @@ jobs:
       - name: Configure kubectl
         env:
           KUBECONFIG_YAML: ${{ secrets.K8S_TOKEN }}
+          # The context the user picked in the platform (optional);
+          # unset = the kubeconfig's current-context.
+          KUBE_CONTEXT: ${{ secrets.K8S_KUBE_CONTEXT }}
         run: |
           set -euo pipefail
-          KCFG="$(mktemp -d)/config"
+          # Under RUNNER_TEMP, which the runner empties after every job (a
+          # reused self-hosted runner keeps /tmp).
+          KCFG="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kube.XXXXXX")/config"
           printf '%s' "$KUBECONFIG_YAML" > "$KCFG"
           chmod 600 "$KCFG"
           echo "KUBECONFIG=$KCFG" >> "$GITHUB_ENV"
+          if [[ -n "${KUBE_CONTEXT:-}" ]]; then
+            KUBECONFIG="$KCFG" kubectl config use-context -- "$KUBE_CONTEXT"
+          fi
           kubectl version --client=true
 
       - name: Ensure namespace
