@@ -1,7 +1,7 @@
 # Kubernetes manifests
 
 This directory contains the Kubernetes manifests applied by
-[`.github/workflows/deploy_k8s.yaml`](../.github/workflows/deploy_k8s.yaml)
+[`.github/workflows/deploy_k8s.yaml`](../../.github/workflows/deploy_k8s.yaml)
 when a work targets the [`@ever-works/k8s-plugin`](https://github.com/ever-works/ever-works/tree/develop/packages/plugins/k8s).
 
 The manifests use plain `${VAR}` placeholders that the workflow substitutes
@@ -22,8 +22,8 @@ Kustomize dependency on the runner — the workflow is the only consumer.
 | Secret               | Use |
 | -------------------- | --- |
 | `K8S_TOKEN`          | The kubeconfig. Required: the workflow stops before the image build when it is not set. |
-| `K8S_KUBE_CONTEXT`   | Optional context to use (`kubectl config use-context`); unset = the kubeconfig's current-context. |
-| `K8S_CLUSTER_SOURCE` | Set by the platform. Any value but `custom-kubeconfig` (a platform-managed cluster, which the platform deploys itself) stops the workflow before the build; unset = a repository set up by hand. |
+| `K8S_KUBE_CONTEXT`   | Optional context to use (`kubectl config use-context`); unset = the kubeconfig's current-context. Clearing the context in the platform may leave the old secret in place: delete it here too. |
+| `K8S_CLUSTER_SOURCE` | Set by the platform. `custom-kubeconfig` = your own cluster, deployed by this workflow. Any other value means a platform-managed cluster, which the platform deploys itself: the workflow stops before the build. Unset = a repository set up by hand. |
 
 Only `environment: production` is deployed: every object is named after the
 repository, so another environment would replace the production one.

@@ -379,7 +379,9 @@ jobs:
           KUBE_CONTEXT: ${{ secrets.K8S_KUBE_CONTEXT }}
         run: |
           set -euo pipefail
-          KCFG="$(mktemp -d)/config"
+          # Under RUNNER_TEMP, which the runner empties after every job (a
+          # reused self-hosted runner keeps /tmp).
+          KCFG="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kube.XXXXXX")/config"
           printf '%s' "$KUBECONFIG_YAML" > "$KCFG"
           chmod 600 "$KCFG"
           echo "KUBECONFIG=$KCFG" >> "$GITHUB_ENV"
