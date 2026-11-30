@@ -3,6 +3,16 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-11-30 — Vercel token kept off the command line
+
+- **`deploy_vercel.yaml`:** no step passes `VERCEL_TOKEN` as an argument any more, where any other process on a
+  shared self-hosted runner can read it (`/proc/<pid>/cmdline`, `ps`). The `vercel` commands (`link`, `env rm`,
+  `env add`, `pull`, `deploy`, `build`) drop `--token`: the CLI reads `VERCEL_TOKEN` from the job environment
+  (read on its own since vercel 50.42.0; the workflow installs `vercel@latest`). The four `curl` calls to the Vercel API
+  read their `Authorization` header from stdin (`-H @-`, fed by the `printf` builtin) instead of `-H "...$VERCEL_TOKEN"`.
+  An empty `VERCEL_TOKEN` now stops the run in "Install Vercel CLI", before any API call: without the variable the
+  CLI would fall back to a login stored on the runner.
+
 ## 2026-11-30 — Kubernetes image-pull credential kept off the command line
 
 - **`deploy_k8s.yaml`:** the image-pull secret's password no longer reaches `kubectl` as an argument
