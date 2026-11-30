@@ -25,6 +25,26 @@ Kustomize dependency on the runner — the workflow is the only consumer.
 | `K8S_KUBE_CONTEXT`   | Optional context to use (`kubectl config use-context`); unset = the kubeconfig's current-context. Clearing the context in the platform may leave the old secret in place: delete it here too. |
 | `K8S_CLUSTER_SOURCE` | Set by the platform. `custom-kubeconfig` = your own cluster, deployed by this workflow. Any other value means a platform-managed cluster, which the platform deploys itself: the workflow stops before the build. Unset = a repository set up by hand. |
 
+## Image registry
+
+The workflow pushes the image to the registry the `K8S_REGISTRY_KIND` secret
+names (`github`, the default, with the workflow's own token; `dockerhub` or
+`generic` with the secrets below) and, unless `K8S_REGISTRY_VISIBILITY` is
+`public` on GHCR, writes the `<repo>-pull` image-pull secret from these:
+
+| Secret                     | Use |
+| -------------------------- | --- |
+| `REGISTRY_SERVER`          | The registry host (`generic` only). |
+| `REGISTRY_USERNAME`        | The login (on Docker Hub / `generic` also the image namespace); for GHCR the owner of a classic token in `REGISTRY_PASSWORD` (unset = the account that ran the workflow). |
+| `REGISTRY_PASSWORD`        | The registry password or token; for GHCR a classic token with `read:packages`. |
+| `REGISTRY_GHCR_READ_TOKEN` | A GHCR token with `read:packages`, for the pull secret when `REGISTRY_PASSWORD` is unset. GHCR refuses fine-grained tokens (`github_pat_...`), so the workflow skips one with a warning. Without a usable token the pull secret holds the workflow's own token, which expires after the run. |
+
+On a site Ever Works deploys to Kubernetes, Ever Works writes or deletes these
+four by the registry kind at each deploy (it leaves them as they are when it
+cannot tell the registry), so a value set by hand does not last: set GHCR pull
+tokens in its GitHub plugin settings, Docker Hub / `generic` credentials in its
+Kubernetes plugin.
+
 Only `environment: production` is deployed: every object is named after the
 repository, so another environment would replace the production one.
 
