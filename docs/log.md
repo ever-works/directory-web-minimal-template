@@ -3,6 +3,36 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-11-30 — Kubernetes deploy checks; no build attestations
+
+- **`deploy_k8s.yaml`:** before the image build it now stops when the `K8S_TOKEN` kubeconfig is not set, or when
+  `K8S_CLUSTER_SOURCE` names a platform-managed cluster (the platform deploys those itself; unset = a repository
+  set up by hand). The `K8S_KUBE_CONTEXT` the platform pushes is now applied (`kubectl config use-context`); before,
+  the kubeconfig's current-context was always used. If a context was cleared in the platform but the
+  `K8S_KUBE_CONTEXT` secret is still in the repository, that old context is now used: delete the secret. Same checks
+  as `ever-works/web-template`'s workflow. The kubeconfig file now lives under `RUNNER_TEMP` (emptied after each job).
+- **`k8s-build.yml`:** the image build sets `provenance: false` and `sbom: false`, as `deploy_k8s.yaml` already did.
+  On a public repository the provenance attestation is public and records the build arguments. Images built before
+  this change keep theirs.
+- **Docs:** `.deploy/k8s-platform/README.md` lists the cluster-access secrets.
+
+## 2026-11-29 — Deploy workflows accept the platform's `commit_sha` / `pr_number` inputs
+
+The Ever Works platform dispatches the deploy workflows with `environment` and, when it has them, `commit_sha`
+(a rollback or a given commit) and `pr_number` (a preview). `deploy_cloudflare.yaml`, `deploy_vercel.yaml`,
+`deploy_k8s.yaml` and `deploy_prod.yaml` declared only `environment`, and GitHub refuses a dispatch with an
+undeclared input (HTTP 422), so those deploys never started.
+
+- **Inputs:** all four declare `commit_sha` and `pr_number`; `deploy_prod.yaml` passes them on.
+  `commit_sha` must be a full commit id and is checked out instead of the branch head; `pr_number` is only logged.
+  `deploy_k8s.yaml` tags and labels the image with the commit it built. On Cloudflare, a commit older than the deploy
+  files the workflow reads (`scripts/cloudflare-route.ts`, `src/worker/mcp-worker.ts`) stops with a clear error.
+- **Production only on Cloudflare and Kubernetes:** a directory has one Worker, and the Kubernetes objects are named
+  after the repository alone, so a non-production deploy would replace the live site. Both now stop with an error
+  instead (before, a preview dispatch with `pr_number` failed on the undeclared input, and one without it replaced
+  the live site). Vercel keeps its preview environment.
+- **Vercel:** the environment name, which later steps put into `vercel` commands, must be a plain name.
+
 ## 2026-11-22 — Cloudflare deploy: Workers route fallback past 100 custom domains per zone
 
 The `ever.works` zone reached Cloudflare's limit of 100 Workers Custom Domains, and the next directory deploy failed

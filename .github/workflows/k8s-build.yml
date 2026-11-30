@@ -98,3 +98,9 @@ jobs:
           # saturated it for everything else (owner Q7). mode=min only references the final image layers just pushed.
           cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:buildcache
           cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:buildcache,mode=min
+          # No provenance / SBOM attestation: on a public repository the
+          # provenance attestation is public and records every build-arg,
+          # VERDACCIO_REGISTRY included. It also turns the push into a manifest
+          # list. (deploy_k8s.yaml already builds without them.)
+          provenance: false
+          sbom: false
