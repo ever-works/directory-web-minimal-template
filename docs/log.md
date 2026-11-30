@@ -3,6 +3,16 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-11-30 — Kubernetes image-pull credential kept off the command line
+
+- **`deploy_k8s.yaml`:** the image-pull secret's password no longer reaches `kubectl` as an argument
+  (`--docker-password=...`), where any other process on a shared self-hosted runner can read it
+  (`/proc/<pid>/cmdline`, `ps`). `jq` reads the values from its environment and writes the `.dockerconfigjson`
+  `kubectl create secret docker-registry` built into a private directory under `RUNNER_TEMP` (`umask 077`, removed
+  when the step ends), and `kubectl create secret generic --type=kubernetes.io/dockerconfigjson --from-file=...`
+  reads it. The Secret is the same (same JSON, same apply mode and annotation cleanup); the step now also fails when
+  `kubectl create` fails (`set -euo pipefail`).
+
 ## 2026-11-30 — Kubernetes image-pull secret reads `REGISTRY_GHCR_READ_TOKEN`
 
 - **`deploy_k8s.yaml`:** the image-pull secret's password is `REGISTRY_PASSWORD`, else `REGISTRY_GHCR_READ_TOKEN`
