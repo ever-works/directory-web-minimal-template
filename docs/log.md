@@ -10,8 +10,10 @@ sidebar_label: "Change Log"
   (`/proc/<pid>/cmdline`, `ps`). `jq` reads the values from its environment and writes the `.dockerconfigjson`
   `kubectl create secret docker-registry` built into a private directory under `RUNNER_TEMP` (`umask 077`, removed
   when the step ends), and `kubectl create secret generic --type=kubernetes.io/dockerconfigjson --from-file=...`
-  reads it. The Secret is the same (same JSON, same apply mode and annotation cleanup); the step now also fails when
-  `kubectl create` fails (`set -euo pipefail`).
+  reads it. The Secret holds the same JSON value (byte-identical for token-shaped values; Go's encoder escapes `<>&`,
+  jq does not) with the same apply mode and annotation cleanup. As before, an empty server, user name or password
+  fails the step (now with an error naming the variable, never a value), and so does a failing `kubectl create`
+  (`set -euo pipefail`).
 
 ## 2026-11-30 — Kubernetes image-pull secret reads `REGISTRY_GHCR_READ_TOKEN`
 
