@@ -11,7 +11,8 @@ sidebar_label: "Change Log"
   got the run's own token, which expires after the run. Ever Works pushes the member's read-packages token under the
   new name. A fine-grained token there (`github_pat_...`, refused by GHCR) is skipped with a warning that names no
   value. The pull secret is now applied server-side, so the credential is no longer copied into the object's
-  `last-applied-configuration` annotation.
+  `last-applied-configuration` annotation; the workflow removes that annotation from a pull secret an earlier
+  deploy left it on (server-side apply by kubectl would keep it up to date).
 - **Docs:** `.deploy/k8s-platform/README.md` lists the four registry secrets, which Ever Works manages.
 
 ## 2026-11-30 — Kubernetes deploy checks; no build attestations

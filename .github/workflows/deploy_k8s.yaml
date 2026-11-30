@@ -439,6 +439,13 @@ jobs:
               --docker-password="$REGISTRY_PASSWORD" \
               -n "$NAMESPACE" \
               --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
+          # A Secret an earlier client-side apply made keeps that annotation,
+          # and server-side apply by kubectl keeps it up to date while it
+          # exists: remove it (once gone, it is not written again; removing
+          # an absent annotation succeeds).
+          kubectl annotate secret "${WORK_SLUG}-pull" -n "$NAMESPACE" \
+              kubectl.kubernetes.io/last-applied-configuration- >/dev/null \
+              || echo "::warning::Could not remove the last-applied-configuration annotation of ${WORK_SLUG}-pull"
 
       - name: Render and apply manifests
         env:
