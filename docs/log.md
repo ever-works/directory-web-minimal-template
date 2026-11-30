@@ -3,6 +3,17 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-11-30 — Kubernetes image-pull secret reads `REGISTRY_GHCR_READ_TOKEN`
+
+- **`deploy_k8s.yaml`:** the image-pull secret's password is `REGISTRY_PASSWORD`, else `REGISTRY_GHCR_READ_TOKEN`
+  (new), else the run's own `GITHUB_TOKEN`. The middle name was `GITHUB_READ_PACKAGES_TOKEN`, which GitHub never
+  stores (no secret name may start with `GITHUB_`), so without a classic PAT in `REGISTRY_PASSWORD` the pull secret
+  got the run's own token, which expires after the run. Ever Works pushes the member's read-packages token under the
+  new name. A fine-grained token there (`github_pat_...`, refused by GHCR) is skipped with a warning that names no
+  value. The pull secret is now applied server-side, so the credential is no longer copied into the object's
+  `last-applied-configuration` annotation.
+- **Docs:** `.deploy/k8s-platform/README.md` lists the four registry secrets, which Ever Works manages.
+
 ## 2026-11-30 — Kubernetes deploy checks; no build attestations
 
 - **`deploy_k8s.yaml`:** before the image build it now stops when the `K8S_TOKEN` kubeconfig is not set, or when

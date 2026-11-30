@@ -406,14 +406,39 @@ jobs:
           WORK_SLUG: ${{ github.event.repository.name }}
           REGISTRY_HOST: ${{ steps.image.outputs.registry_host }}
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_READ_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+          # Password priority:
+          # 1. REGISTRY_PASSWORD: explicit, for Docker Hub / generic registries
+          #    (or a classic `read:packages` PAT for GHCR).
+          # 2. REGISTRY_GHCR_READ_TOKEN: a `read:packages` token Ever Works
+          #    pushes for private GHCR images when no classic PAT is in
+          #    REGISTRY_PASSWORD (the workflow's own GITHUB_TOKEN cannot be
+          #    used by the cluster after the run). Secret names may not
+          #    start with `GITHUB_`, hence the `REGISTRY_` prefix.
+          # 3. GITHUB_TOKEN: last resort, valid for this rollout only.
+          # On a site Ever Works deploys, it writes or deletes REGISTRY_SERVER,
+          # REGISTRY_USERNAME, REGISTRY_PASSWORD and REGISTRY_GHCR_READ_TOKEN
+          # by the registry kind, so a value set by hand does not last.
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD || secrets.REGISTRY_GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+          # For the fine-grained check below: whether 2. was picked, and 3.
+          READ_TOKEN_PICKED: ${{ !secrets.REGISTRY_PASSWORD && secrets.REGISTRY_GHCR_READ_TOKEN != '' }}
+          JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # GHCR refuses fine-grained PATs (`github_pat_...`): a pull secret
+          # holding one fails every pull, while the job token at least
+          # serves this rollout. Skip it (the message names no value).
+          if [[ "$READ_TOKEN_PICKED" == "true" && "$REGISTRY_PASSWORD" == github_pat_* ]]; then
+              echo "::warning::REGISTRY_GHCR_READ_TOKEN is a fine-grained token, which GHCR does not accept: the image-pull secret gets the workflow's own token, which expires after this run. Use a classic token with read:packages."
+              REGISTRY_PASSWORD="$JOB_TOKEN"
+          fi
+          # --server-side: a client-side apply would also copy the whole
+          # object, credential included, into the
+          # `kubectl.kubernetes.io/last-applied-configuration` annotation.
           kubectl create secret docker-registry "${WORK_SLUG}-pull" \
               --docker-server="$REGISTRY_HOST" \
               --docker-username="$REGISTRY_USERNAME" \
               --docker-password="$REGISTRY_PASSWORD" \
               -n "$NAMESPACE" \
-              --dry-run=client -o yaml | kubectl apply -f -
+              --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
 
       - name: Render and apply manifests
         env:
