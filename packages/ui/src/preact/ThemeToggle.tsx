@@ -55,6 +55,14 @@ export default function ThemeToggle({ class: className }: ThemeToggleProps) {
     applyTheme(theme);
   }, [theme]);
 
+  // Preact hydration does not reliably patch the SSR attributes (data-theme,
+  // aria-label) of the server-rendered button. Remount it once after mount so the
+  // attributes always match the state (verified in the browser; see the PR).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = () => {
@@ -78,6 +86,7 @@ export default function ThemeToggle({ class: className }: ThemeToggleProps) {
 
   return (
     <Button
+      key={mounted ? 'client' : 'server'}
       type="button"
       variant="ghost"
       size="icon"
