@@ -3,6 +3,21 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-06 — A2A agent card and endpoint, agent search
+
+- **Why:** an agent-readiness scan of an Ever Works directory found no A2A Agent Card at `/.well-known/agent-card.json`
+  or `/.well-known/agent.json`, no agent search at `/.well-known/search` and no `<meta name="agent:endpoint">`.
+- **`packages/agent-api`:** `a2a.ts` (`buildAgentCard`, `handleA2aRequest`: stateless A2A JSON-RPC agent, `SendMessage`
+  for 1.0 and `message/send` for 0.3, search / list / get as a Markdown + JSON message) and `agent-search.ts`
+  (`handleAgentSearchRequest`: Markdown search; `buildAgentSearchMeta`: the `agent:*` meta values). `DirectoryInfo`
+  endpoints gain `a2a`, `agent_card`, `search`; OpenAPI documents `/a2a` and `/.well-known/search`; sub-path exports
+  `./a2a` and `./agent-search` for the Worker. Unit tests `a2a.test.ts`, `agent-search.test.ts`.
+- **`apps/web`:** `/a2a` and `/.well-known/search` injected next to `/mcp` in ISR builds (`src/endpoints/`,
+  shared `loadAgentDataset()` in `src/lib/agent.ts`); the Cloudflare Worker answers them too (`run_worker_first`
+  in `deploy_cloudflare.yaml`); `/.well-known/[card].json.ts` emits the card only where `/a2a` is served;
+  `BaseLayout.astro` adds the `agent:*` meta tags and an Agent Card link; `llms.txt` lists both.
+- **Spec:** `.specify/features/agent-access.md` (A2A agent, Agent search). Same contract as Spec 069 of the full template.
+
 ## 2026-11-30 — Vercel token kept off the command line
 
 - **`deploy_vercel.yaml`:** no step passes `VERCEL_TOKEN` as an argument any more, where any other process on a

@@ -1,7 +1,8 @@
 # Feature: Agent Access (AI-agent discovery, read API and MCP)
 
-> Status: implemented 2026-11-21 (minimal template). Shared contract with the full Next.js template
-> (`ever-works/directory-web-template`), so an agent that learns one Ever Works directory can use all of them.
+> Status: implemented 2026-11-21 (minimal template); A2A agent and agent search added 2026-12-06. Shared contract
+> with the full Next.js template (`ever-works/directory-web-template`, Specs 062 and 069 there), so an agent that
+> learns one Ever Works directory can use all of them.
 
 ## Goal
 
@@ -13,6 +14,9 @@ Three layers, each usable on its own:
 1. **Discovery** — `llms.txt`, `robots.txt`, `<link>` tags, `/.well-known/*` documents tell an agent what exists.
 2. **Read API** — static, cacheable JSON files (work on any static host: Cloudflare, Vercel, nginx, S3).
 3. **MCP** — a stateless Model Context Protocol server at `/mcp` (Streamable HTTP) with search/list/get tools.
+4. **A2A and agent search** — a stateless A2A agent at `/a2a` (JSON-RPC, Agent Card at
+   `/.well-known/agent-card.json`) and a Markdown site search at `/.well-known/search?q=` advertised by the
+   `agent:*` meta tags. Served wherever `/mcp` is.
 
 The read API is the source of truth. The MCP server is a thin query layer over the same data.
 
@@ -30,7 +34,9 @@ All URLs below are relative to the directory's origin. Every document that conta
 | `/robots.txt` | `text/plain` | Allows all crawlers incl. AI crawlers by default; **must not** disallow `/data/`, `/llms*.txt`, `/mcp`, `/.well-known/`. Absolute `Sitemap:` line. |
 | `/.well-known/mcp.json` | JSON | MCP server card: `{ "name", "title", "description", "version", "url": "<abs>/mcp", "transport": "streamable-http", "tools": [names], "documentation": "<abs>/llms.txt" }` |
 | `/.well-known/api-catalog` | `application/linkset+json` | RFC 9727 API catalog: one linkset entry anchored at `<abs>/data/` with `service-desc` → `<abs>/data/openapi.json`, `service-doc` → `<abs>/llms.txt`. |
-| HTML `<head>` | — | `<link rel="alternate" type="application/json" href="/data/items.json">`, `<link rel="service-desc" type="application/openapi+json" href="/data/openapi.json">`, `<link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">`, per-page Markdown twin where available. |
+| `/.well-known/agent-card.json`, `/.well-known/agent.json` | JSON | A2A Agent Card (see *A2A agent*). Only emitted when the host serves `/a2a`. |
+| `/.well-known/search?q={query}` | `text/markdown` | Agent search (see *Agent search*). Only where the host runs code. |
+| HTML `<head>` | — | `<meta name="agent:instructions|agent:endpoint|agent:method|agent:documentation">` when `/.well-known/search` is served, `<link rel="alternate" type="application/json" href="/data/items.json">`, `<link rel="service-desc" type="application/openapi+json" href="/data/openapi.json">`, `<link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">`, per-page Markdown twin where available. |
 
 ### Read API (GET, JSON, `Access-Control-Allow-Origin: *`)
 
@@ -128,6 +134,37 @@ Search ranking (shared): tokenize the query on non-alphanumerics; per token, sco
 prefix, `+3` name contains, `+2` category/tag name contains, `+1` description contains; all tokens must match
 somewhere; featured items get `+0.5`; ties sort by name.
 
+### A2A agent (`/a2a`, Agent Card)
+
+- `DirectoryInfo.endpoints` gains `a2a` (`<abs>/a2a`), `agent_card` (`<abs>/.well-known/agent-card.json`) and
+  `search` (`<abs>/.well-known/search?q={query}`); all three are `null` when the host runs no code (like `mcp`).
+- **Card** (`buildAgentCard`): one card for A2A 1.0 and 0.3 clients. 1.0: `name`, `description`, `version`,
+  `supportedInterfaces` (one `JSONRPC` entry per protocol version on `<abs>/a2a`, `1.0` first, then `0.3`),
+  `capabilities` `{ streaming: false, pushNotifications: false, extendedAgentCard: false }`, `defaultInputModes`
+  (`text/plain`, `application/json`), `defaultOutputModes` (`text/markdown`, `application/json`), `provider`,
+  `documentationUrl` (llms.txt), `skills` `search_items`, `list_items`, `get_item`. 0.3 fields on the same object:
+  `protocolVersion: "0.3.0"`, `url`, `preferredTransport: "JSONRPC"`. No `securitySchemes`.
+- **Endpoint** (`handleA2aRequest`): JSON-RPC 2.0 over POST, stateless, every reply a direct Message (no tasks).
+  `A2A-Version` header (or query parameter): `1.0` / `0.3`, empty or absent = `0.3`, other → `-32009`.
+  `SendMessage` (1.0) → `{ message }` with `role: "ROLE_AGENT"` and parts `{ text, mediaType: "text/markdown" }`,
+  `{ data, mediaType: "application/json" }`; `message/send` (0.3) → the Message with `kind: "message"`,
+  `role: "agent"`, parts `{ kind: "text" }`, `{ kind: "data" }`. A text part is a search query; a data part may
+  carry `skill`, `slug` (→ get_item), `query` / `category` / `tag` / `limit` (→ search_items) or, without a
+  query, `category` / `tag` / `featured` / `offset` / `limit` (→ list_items). The data part is the MCP tool's
+  result; it is left out when `configuration.acceptedOutputModes` lists no JSON type. Streaming and `ListTasks`
+  → `-32004`, task methods → `-32001`, push-notification config → `-32003`, extended card → `-32007`, unknown →
+  `-32601`, no `params.message` → `-32602`; invalid JSON `-32700` / batch `-32600` (HTTP 400); notification → 202;
+  `GET` → 405; `OPTIONS` → 204 with CORS (`A2A-Version` allowed).
+
+### Agent search (`/.well-known/search`)
+
+The Search for Agents convention: `GET /.well-known/search?q=<query>` (alias `query`; `limit` 1-50, default 10)
+answers `text/markdown`: `# Search results for: "<q>"`, the match count, then per hit `## n. [Name](page)`, the
+description, website, categories, tags and the `.md` twin and JSON URLs (same ranking as `search_items`). No `q` →
+400; `HEAD` → no body; `OPTIONS` → 204; other methods → 405. Every HTML page carries `agent:instructions`,
+`agent:endpoint` (`<abs>/.well-known/search?q={query}`), `agent:method` (`GET`) and `agent:documentation`
+(`<abs>/llms.txt`) when the search is served.
+
 ### Where the MCP server runs (minimal template)
 
 - **Cloudflare (static deploy)**: the Worker gets a tiny TypeScript entry (`apps/web/worker/index.ts`) with the
@@ -137,6 +174,9 @@ somewhere; featured items get `+0.5`; ties sort by name.
 - **Vercel / ISR mode**: the same handler is mounted as an on-demand Astro endpoint by `@ever-works/astro-integration`.
 - **Pure static hosts (nginx, S3)**: no `/mcp`; `DirectoryInfo.endpoints.mcp` is `null` and `/.well-known/mcp.json`
   is not emitted. The read API still works.
+- `/a2a` and `/.well-known/search` run in the same places: injected next to `/mcp` in ISR builds
+  (`astro.config.ts`), answered by the same Worker on Cloudflare (`run_worker_first` lists them), absent on pure
+  static hosts (no Agent Card and no `agent:*` meta tags there either).
 
 The handler itself is framework-free (`packages/agent-api`): `handleMcpRequest(request, loadDataset)`.
 

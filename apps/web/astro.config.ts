@@ -17,8 +17,8 @@ import { getPluginRunner, getContent } from './src/lib/content';
  * Tailwind v4 via Vite plugin (not @astrojs/tailwind which is v3-only).
  * Sitemap for SEO (with `lastmod` from item `updated_at`; alias / empty taxonomy URLs left out).
  * Ever Works integration for plugin build lifecycle hooks (Pagefind, etc.).
- * MCP endpoint: in ISR mode `/mcp` is an on-demand route; static Cloudflare deploys serve it from a Worker
- * (src/worker/mcp-worker.ts).
+ * Agent endpoints (`/mcp`, `/a2a`, `/.well-known/search`): on-demand routes in ISR mode; static Cloudflare deploys
+ * serve them from a Worker (src/worker/mcp-worker.ts).
  */
 
 const isISR = process.env['ENABLE_ISR'] !== 'false';
@@ -41,7 +41,10 @@ function getSitemapLookup() {
 	return sitemapLookup;
 }
 
-/** Mounts `/mcp` as an on-demand endpoint when a server adapter is present. */
+/**
+ * Mounts the on-demand agent endpoints when a server adapter is present: `/mcp` (MCP), `/a2a` (A2A agent) and
+ * `/.well-known/search` (agent search, Markdown). They are served together (`MCP_ENABLED=false` turns all three off).
+ */
 function mcpEndpoint(): AstroIntegration {
 	return {
 		name: 'ever-works-mcp-endpoint',
@@ -49,6 +52,12 @@ function mcpEndpoint(): AstroIntegration {
 			'astro:config:setup': ({ injectRoute }) => {
 				if (!isISR || process.env['MCP_ENABLED'] === 'false') return;
 				injectRoute({ pattern: '/mcp', entrypoint: new URL('./src/endpoints/mcp.ts', import.meta.url), prerender: false });
+				injectRoute({ pattern: '/a2a', entrypoint: new URL('./src/endpoints/a2a.ts', import.meta.url), prerender: false });
+				injectRoute({
+					pattern: '/.well-known/search',
+					entrypoint: new URL('./src/endpoints/agent-search.ts', import.meta.url),
+					prerender: false,
+				});
 			},
 		},
 	};

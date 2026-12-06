@@ -70,6 +70,9 @@ describe('documents', () => {
             generator: 'ever-works-minimal'
         });
         expect(info.endpoints.mcp).toBe('https://crm.ever.works/mcp');
+        expect(info.endpoints.a2a).toBe('https://crm.ever.works/a2a');
+        expect(info.endpoints.agent_card).toBe('https://crm.ever.works/.well-known/agent-card.json');
+        expect(info.endpoints.search).toBe('https://crm.ever.works/.well-known/search?q={query}');
         expect(info.endpoints.item).toBe('https://crm.ever.works/data/items/{slug}.json');
     });
 
@@ -77,6 +80,9 @@ describe('documents', () => {
         const info = buildDirectoryInfo(content(), { siteUrl: SITE });
         expect(info.description).toBe('A curated directory of 3 tools.');
         expect(info.endpoints.mcp).toBeNull();
+        expect(info.endpoints.a2a).toBeNull();
+        expect(info.endpoints.agent_card).toBeNull();
+        expect(info.endpoints.search).toBeNull();
         expect(info.submit_url).toBeNull();
     });
 
@@ -140,13 +146,17 @@ describe('discovery documents', () => {
             '/data/items/{slug}.json',
             '/data/categories.json',
             '/data/tags.json',
-            '/mcp'
+            '/mcp',
+            '/.well-known/search',
+            '/a2a'
         ]);
         expect(doc.servers).toEqual([{ url: 'https://crm.ever.works' }]);
         const noMcp = buildOpenApiDocument(buildDirectoryInfo(content(), { siteUrl: SITE })) as {
             paths: Record<string, unknown>;
         };
         expect(noMcp.paths['/mcp']).toBeUndefined();
+        expect(noMcp.paths['/a2a']).toBeUndefined();
+        expect(noMcp.paths['/.well-known/search']).toBeUndefined();
     });
 
     it('builds the MCP server card and API catalog', () => {

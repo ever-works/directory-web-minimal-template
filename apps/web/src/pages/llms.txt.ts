@@ -2,7 +2,8 @@
  * Public llms.txt endpoint (https://llmstxt.org) — the entry point for AI agents.
  *
  * Tells an agent, with absolute URLs, what this directory is and every way to read it:
- *  - MCP server (`/mcp`, Streamable HTTP) with a ready-to-paste client config, when this host serves it,
+ *  - MCP server (`/mcp`, Streamable HTTP) with a ready-to-paste client config, the A2A agent (`/a2a`, Agent Card at
+ *    `/.well-known/agent-card.json`) and the agent search (`/.well-known/search`), when this host serves them,
  *  - the JSON read API (`/data/*.json`) and its OpenAPI description (`/data/openapi.json`),
  *  - the public Git data repository (agents may clone it),
  *  - per-page Markdown twins, the long-form `/llms-full.txt`, feeds and sitemap,
@@ -12,7 +13,7 @@
  */
 
 import type { APIRoute } from 'astro';
-import { MCP_TOOL_NAMES } from '@ever-works/agent-api';
+import { A2A_SKILL_IDS, MCP_TOOL_NAMES } from '@ever-works/agent-api';
 import { getSite } from '../lib/site';
 
 export const GET: APIRoute = async () => {
@@ -52,6 +53,16 @@ export const GET: APIRoute = async () => {
             '```',
             '',
             `Claude Code: \`claude mcp add --transport http ${serverKey} ${base}/mcp\``,
+            '',
+            '## A2A agent',
+            '',
+            `- Agent Card: ${base}/.well-known/agent-card.json (also ${base}/.well-known/agent.json)`,
+            `- Endpoint: ${base}/a2a (Agent2Agent protocol, JSON-RPC: \`SendMessage\` with \`A2A-Version: 1.0\`, or 0.3 \`message/send\`; stateless, no tasks, no authentication)`,
+            `- Send a question as a text part; the reply is a Markdown text part plus the JSON result. Skills: ${A2A_SKILL_IDS.map((id) => `\`${id}\``).join(', ')}`,
+            '',
+            '## Agent search',
+            '',
+            `- \`GET ${base}/.well-known/search?q={query}\` answers the best-matching ${noun} as Markdown (URL-encode the query; optional \`&limit=1-50\`)`,
             ''
         );
     }

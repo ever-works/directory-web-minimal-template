@@ -38,6 +38,12 @@ export interface DirectoryInfo {
         sitemap: string;
         /** MCP endpoint, or null when the host cannot run it */
         mcp: string | null;
+        /** A2A JSON-RPC endpoint (`/a2a`), or null when the host cannot run it (served together with `/mcp`) */
+        a2a: string | null;
+        /** A2A Agent Card (`/.well-known/agent-card.json`), or null with no A2A endpoint */
+        agent_card: string | null;
+        /** Agent search URL template with a literal `{query}` placeholder (`/.well-known/search?q={query}`), or null */
+        search: string | null;
     };
     generator: 'ever-works-minimal' | 'ever-works';
 }
