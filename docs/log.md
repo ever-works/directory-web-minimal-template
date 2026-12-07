@@ -3,6 +3,17 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-08: Vercel deploys send the static headers of `_headers`
+
+`apps/web/public/_headers` gives `/data/*`, the Agent Cards, `llms.txt`, `items.json`, the `.md` pages and the
+discovery documents their CORS, cache and content-type headers, and every page its security headers. Cloudflare and
+Netlify read that file; Vercel ignores it, so on Vercel those files went out with no `Access-Control-Allow-Origin`
+and a browser agent on another site could not read them.
+
+- `apps/web/vercel.json` gains a `headers` block with the same rules (`*` written as `(.*)`).
+- `apps/web/scripts/vercel-headers.test.ts` parses `_headers` and requires `vercel.json` to match it rule for rule,
+  so a header added to one file and not the other fails the tests.
+
 ## 2026-12-08: A2A agent and agent search review fixes
 
 Review of the A2A change below (PR #91), with the fixes the full template's review applied to the same contract

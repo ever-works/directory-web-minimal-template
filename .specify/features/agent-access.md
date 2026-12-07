@@ -161,8 +161,10 @@ somewhere; featured items get `+0.5`; ties sort by name.
   `-32601`, no `params.message` → `-32602`; invalid JSON `-32700` / batch or bad envelope (no `"jsonrpc": "2.0"`)
   `-32600` (HTTP 400); a message without an `id` member is a notification → 202 with no body, while `"id": null`
   is a request and gets its response; `GET` → 405; `OPTIONS` → 204 with CORS (`A2A-Version` allowed).
-- **Card hosting**: on Cloudflare static deploys `apps/web/public/_headers` gives both card paths CORS `*` and the
-  read API's `Cache-Control`, as the full template's card route does.
+- **Card hosting**: on Cloudflare and Netlify static deploys `apps/web/public/_headers` gives both card paths CORS `*`
+  and the read API's `Cache-Control`, as the full template's card route does. Vercel ignores `_headers`, so
+  `apps/web/vercel.json` carries the same rules in its `headers` block; `apps/web/scripts/vercel-headers.test.ts`
+  keeps the two files the same rule for rule.
 
 ### Agent search (`/.well-known/search`)
 
