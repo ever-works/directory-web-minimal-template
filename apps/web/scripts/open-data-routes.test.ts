@@ -21,3 +21,13 @@ describe('/feed.xml', () => {
         expect(feed).not.toMatch(/siteUrl: siteConfig\.app_url/);
     });
 });
+
+describe('/llms.txt', () => {
+    it('lists /feed.xml first among the feeds and /items.json as open data', () => {
+        const llms = page('llms.txt.ts');
+        const feeds = llms.slice(llms.indexOf("'## Feeds'"), llms.indexOf("'## About'"));
+        expect(feeds).toContain('[RSS 2.0](${base}/feed.xml)');
+        expect(feeds.indexOf('/feed.xml')).toBeLessThan(feeds.indexOf('/rss.xml'));
+        expect(feeds).toContain('[Open data (JSON)](${base}/items.json)');
+    });
+});
