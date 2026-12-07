@@ -614,3 +614,4 @@ All 10 plugins are available as packages. The **web template** (`apps/web`) regi
 | `plugin-breadcrumbs` | Auto-generate breadcrumb trails for all page types | Opt-in |
 | `plugin-analytics` | Privacy-friendly analytics (Plausible, Umami, Fathom, GA4, custom) | Opt-in |
 | `plugin-related-items` | Compute related items based on shared tags/categories | Opt-in |
+| `plugin-item-relations` | Declared item relations: item page panel, `/alternatives` pages, `relations` in `/items.json` | Yes |

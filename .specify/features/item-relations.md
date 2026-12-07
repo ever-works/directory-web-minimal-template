@@ -105,7 +105,7 @@ direction, so both sides show it the same way). Adding a type later means adding
   link when it has a `url`.
 - Incoming groups list the items that declare the relation, linked to their item pages, sorted by name. Outgoing
   groups keep the order the data repository wrote.
-- When the item has an alternatives page, the panel ends with a link "All {N} alternatives to {name}" to it.
+- When the item has an alternatives page, the panel ends with a link "{name} alternatives ({N})" to it: the title of that page with its count.
 - The existing similar-items section is titled "Alternatives to {name}". When the panel shows the incoming
   "Alternatives to {name}" group, that section is titled "Similar to {name}" instead, so the page never has two
   headings with the same text (`docs/questions.md` Q32). Its content is unchanged.
