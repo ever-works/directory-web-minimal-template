@@ -17,6 +17,7 @@
  * ```
  */
 
+export { itemRelationsPlugin } from './plugin';
 export { createRelationIndex } from './relation-index';
 export { itemRelationSections } from './sections';
 export { resolveItemRelations, relationTargetKey } from './resolve-relations';

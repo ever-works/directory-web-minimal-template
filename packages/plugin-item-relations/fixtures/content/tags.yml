@@ -1,0 +1,11 @@
+- id: "open-source"
+  name: "Open Source"
+  isActive: true
+
+- id: "self-hosted"
+  name: "Self Hosted"
+  isActive: true
+
+- id: "saas"
+  name: "SaaS"
+  isActive: true
