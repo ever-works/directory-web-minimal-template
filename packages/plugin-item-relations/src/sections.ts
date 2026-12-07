@@ -125,7 +125,8 @@ export function itemRelationSections(slug: string, index: RelationIndex): Relati
             continue;
         }
         add(section(`${definition.type}-outgoing`, 'outgoing', definition.outgoingLabel, declared));
-        const incomingHeading = definition.incomingLabel.replace('{name}', item.name);
+        // A replacer function: a string replacement would read `$&`, `$'` or `$$` in the name as patterns.
+        const incomingHeading = definition.incomingLabel.replace('{name}', () => item.name);
         add(section(`${definition.type}-incoming`, 'incoming', incomingHeading, received));
     }
 

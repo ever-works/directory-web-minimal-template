@@ -123,4 +123,18 @@ describe('itemRelationSections', () => {
             'Related'
         ]);
     });
+
+    it('puts the item name into incoming headings as written, "$" patterns included', () => {
+        const dollarIndex = createRelationIndex([
+            makeItem('pay-go', "Pay$&Go $' $$ $`"),
+            makeItem('cashbox', 'Cashbox', [
+                { type: 'alternative_to', item: 'pay-go' },
+                { type: 'built_on', item: 'pay-go' }
+            ])
+        ]);
+        expect(itemRelationSections('pay-go', dollarIndex).map((s) => s.heading)).toEqual([
+            "Alternatives to Pay$&Go $' $$ $`",
+            "Built on Pay$&Go $' $$ $`"
+        ]);
+    });
 });
