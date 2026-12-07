@@ -1,0 +1,13 @@
+name: "Taskwire"
+description: "Hosted task automation for small teams, with ready-made flows for forms, mail and spreadsheets."
+source_url: "https://taskwire.example.com"
+category: "workflow-automation"
+tags: ["saas"]
+updated_at: "2026-12-03 14:00"
+status: "approved"
+relations:
+  - type: fork_of
+    item: flowpilot
+  - type: alternative_to
+    name: Relaybox Cloud
+    url: https://relaybox.example.com

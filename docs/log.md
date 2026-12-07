@@ -3,6 +3,47 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-07: Item relations review fixes
+
+Found while reviewing the item relations change below (PR #94):
+
+- **A long outside name no longer breaks the build.** An alternatives page is the folder `alternatives/<slug>/`, and
+  a file name holds at most 255 bytes, so a name whose slug passed that limit failed the static build. Relation texts
+  (`type`, `item`, `name`) longer than 200 characters are now ignored and a target slug longer than 251 characters
+  gets no page (the relation still shows on the item page as text), the limits the full template uses. `item` and
+  `name` also have their whitespace runs collapsed, as there.
+- **Relation types:** a type with a character outside `a-z`, `0-9` and `_` is skipped, as in the full template, so
+  `/items.json` gives the same relations for the same data in both templates.
+- **Headings:** an item name with `$&`, `$'` or `$$` is put into "Alternatives to {name}" and the other incoming
+  headings as written (it was read as a replacement pattern).
+
+## 2026-12-07: Item relations, alternatives pages and open-data links
+
+An item's YAML can now declare how it relates to other products (`relations:`, item relations v1, shared with the
+full template). A data repository without `relations` builds the same pages as before, apart from the new footer and
+`<head>` links below.
+
+- **Relations panel:** item pages show one group per relation type, both directions ("Alternative to" on the item that
+  declares it, "Alternatives to {name}" on the target). Symmetric types (competitors, integrations) merge both sides;
+  a type the template does not know yet shows under "Related". Products outside the directory show by name, with a
+  small external link when the data gives a website. When the panel already has an "Alternatives to {name}" group, the
+  similar-items section below it is titled "Similar to {name}".
+- **Alternatives pages:** `/alternatives/<slug>` lists every item declared as an alternative to a product, both
+  directions, featured first; items declared as open-source alternatives carry an "Open source" note on their card.
+  `/alternatives` lists the products that have alternatives, most first, and the footer links to it. Neither page
+  exists without relations. Both are in the sitemap.
+- **`/items.json`:** items with relations get a `relations` list; other entries keep their shape.
+- **Open data:** `/feed.xml` serves the same RSS entries as `/rss.xml` (which stays) and every page advertises it in
+  `<head>`. The footer's "For developers & AI" column links to `/items.json` ("Open data (JSON)") and its "RSS feed"
+  link now points at `/feed.xml`. `llms.txt` lists every item with its link and first sentence, grouped by primary
+  category, after the categories.
+- **Code:** parsing in `@ever-works/core` (`parseItemRelations`, the item loader), resolution and page data in the new
+  `@ever-works/plugin-item-relations`, the `ItemRelations` component and an optional card note in `@ever-works/ui`,
+  `buildLlmsItemSections` in `@ever-works/agent-api`. A fixture data set with relations lives in
+  `packages/plugin-item-relations/fixtures/content`.
+- **Docs:** specs `.specify/features/item-relations.md` and `.specify/features/open-data-feeds.md`, decisions in
+  `docs/questions.md` Q32.
+
 ## 2026-12-07 — Cloudflare route fallback: no DNS record when a proxied wildcard covers the host
 
 The `ever.works` zone is on Cloudflare's Free plan, which allows 200 DNS records, and it holds 181. It now also has a

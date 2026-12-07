@@ -6,10 +6,29 @@
  */
 
 import type { APIRoute } from 'astro';
+import type { ItemRelation } from '@ever-works/core';
 import { getContent } from '../lib/content';
+import { relationIndexOf } from '../lib/relations';
 
 export const GET: APIRoute = async () => {
-    const { items, config } = await getContent();
+    const content = await getContent();
+    const { items, config } = content;
+    const relationIndex = relationIndexOf(content);
+
+    /**
+     * `relations` (item relations v1, `.specify/features/item-relations.md`) as resolved for the pages, only on items
+     * that have at least one: every other entry keeps exactly its current shape.
+     */
+    function relationsField(slug: string | undefined): { relations?: ItemRelation[] } {
+        if (!slug) {
+            return {};
+        }
+        const relations = relationIndex.relationsOf(slug);
+        if (relations.length === 0) {
+            return {};
+        }
+        return { relations };
+    }
 
     const siteUrl = (config.app_url ?? '').replace(/\/$/, '');
     interface ItemShape {
@@ -51,7 +70,8 @@ export const GET: APIRoute = async () => {
                 (siteUrl ? `${siteUrl}/item/${item.slug ?? item.id}` : undefined),
             description: item.meta?.description ?? item.description,
             categories: item.meta?.category ?? item.categories ?? [],
-            tags: item.meta?.tags ?? item.tags ?? []
+            tags: item.meta?.tags ?? item.tags ?? [],
+            ...relationsField(item.slug)
         }))
     };
 

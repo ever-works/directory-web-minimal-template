@@ -24,6 +24,7 @@
         "@ever-works/astro-integration": "workspace:*",
         "@ever-works/core": "workspace:*",
         "@ever-works/plugin-filters": "workspace:*",
+        "@ever-works/plugin-item-relations": "workspace:*",
         "@ever-works/plugin-pagination": "workspace:*",
         "@ever-works/plugin-related-items": "workspace:*",
         "@ever-works/plugin-rss": "workspace:*",

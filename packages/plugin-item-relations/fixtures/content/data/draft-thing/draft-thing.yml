@@ -1,0 +1,7 @@
+name: "Draft Thing"
+description: "Not public yet: relations toward it are skipped."
+source_url: "https://draft-thing.example.com"
+category: "workflow-automation"
+tags: []
+updated_at: "2026-12-01 10:00"
+status: "draft"
