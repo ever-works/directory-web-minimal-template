@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALTERNATIVES_INDEX_PATH, alternativesPath, itemPath, relationTargetSlug } from '../paths';
+import { ALTERNATIVES_INDEX_PATH, MAX_TARGET_SLUG_LENGTH, alternativesPath, itemPath, relationTargetSlug } from '../paths';
 
 describe('relationTargetSlug', () => {
     it('lowercases and turns every run of other characters into one hyphen', () => {
@@ -23,6 +23,15 @@ describe('relationTargetSlug', () => {
         expect(relationTargetSlug('***')).toBe('');
         expect(relationTargetSlug('漢字')).toBe('');
         expect(relationTargetSlug('')).toBe('');
+    });
+
+    it('gives an empty slug (no page) past 251 characters, so the page folder name stays under 255 bytes', () => {
+        expect(MAX_TARGET_SLUG_LENGTH).toBe(251);
+        expect(relationTargetSlug('a'.repeat(251))).toBe('a'.repeat(251));
+        expect(relationTargetSlug('a'.repeat(252))).toBe('');
+        // NFKD lengthens ligatures: 100 characters of "ﬃ" give a 300-letter slug.
+        expect(relationTargetSlug('ﬃ'.repeat(100))).toBe('');
+        expect(relationTargetSlug('ﬃ'.repeat(83))).toBe('ffi'.repeat(83));
     });
 });
 

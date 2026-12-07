@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRelationIndex } from '../relation-index';
+import { itemRelationSections } from '../sections';
 import { makeItem } from './helpers';
 
 describe('createRelationIndex: resolved relations', () => {
@@ -123,6 +124,26 @@ describe('createRelationIndex: alternatives targets', () => {
         const index = createRelationIndex([makeItem('flowpilot', 'Flowpilot', [{ type: 'alternative_to', name: '***' }])]);
         expect(index.alternativesTargets).toEqual([]);
         expect(index.relationsOf('flowpilot')).toEqual([{ type: 'alternative_to', name: '***' }]);
+    });
+
+    it('gives no page to a name whose slug is too long for a folder name, and skips a name over 200 characters', () => {
+        const ligatures = 'ﬃ'.repeat(100);
+        const index = createRelationIndex([
+            makeItem('flowpilot', 'Flowpilot', [
+                { type: 'alternative_to', name: ligatures },
+                { type: 'alternative_to', name: 'Relaybox '.repeat(30) }
+            ])
+        ]);
+        expect(index.alternativesTargets).toEqual([]);
+        expect(index.relationsOf('flowpilot')).toEqual([{ type: 'alternative_to', name: ligatures }]);
+        expect(itemRelationSections('flowpilot', index)).toEqual([
+            {
+                id: 'alternative_to-outgoing',
+                direction: 'outgoing',
+                heading: 'Alternative to',
+                entries: [{ name: ligatures, href: null, externalUrl: null }]
+            }
+        ]);
     });
 
     it('feeds pages only from the alternative types', () => {
