@@ -193,10 +193,11 @@ async function build(content: ContentData): Promise<SiteContext> {
             title: 'For developers & AI',
             links: [
                 { label: 'llms.txt', href: '/llms.txt' },
+                { label: 'Open data (JSON)', href: '/items.json' },
                 { label: 'Data API (JSON)', href: '/data/directory.json' },
                 { label: 'OpenAPI', href: '/data/openapi.json' },
                 ...(isMcpEnabled() ? [{ label: 'MCP server', href: '/.well-known/mcp.json' }] : []),
-                { label: 'RSS feed', href: '/rss.xml' },
+                { label: 'RSS feed', href: '/feed.xml' },
                 { label: 'Sitemap', href: '/sitemap-index.xml' },
                 ...(dataRepository ? [{ label: 'Data on GitHub', href: dataRepository.url, external: true }] : []),
                 ...(content.blocks?.footer ? [{ label: 'Legal & license', href: '/legal' }] : [])
