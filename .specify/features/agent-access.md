@@ -145,23 +145,32 @@ somewhere; featured items get `+0.5`; ties sort by name.
   `documentationUrl` (llms.txt), `skills` `search_items`, `list_items`, `get_item`. 0.3 fields on the same object:
   `protocolVersion: "0.3.0"`, `url`, `preferredTransport: "JSONRPC"`. No `securitySchemes`.
 - **Endpoint** (`handleA2aRequest`): JSON-RPC 2.0 over POST, stateless, every reply a direct Message (no tasks).
-  `A2A-Version` header (or query parameter): `1.0` / `0.3`, empty or absent = `0.3`, other → `-32009`.
+  `A2A-Version` header (or query parameter): `1.0` / `0.3`, empty or absent = `0.3`, other → `-32009`. When the
+  request names a version, the send method must be that line's (`message/send` with `1.0` or `SendMessage` with
+  `0.3` → `-32601`), so no client gets a reply shape it did not ask for; with no version named the method decides.
   `SendMessage` (1.0) → `{ message }` with `role: "ROLE_AGENT"` and parts `{ text, mediaType: "text/markdown" }`,
   `{ data, mediaType: "application/json" }`; `message/send` (0.3) → the Message with `kind: "message"`,
   `role: "agent"`, parts `{ kind: "text" }`, `{ kind: "data" }`. A text part is a search query; a data part may
   carry `skill`, `slug` (→ get_item), `query` / `category` / `tag` / `limit` (→ search_items) or, without a
-  query, `category` / `tag` / `featured` / `offset` / `limit` (→ list_items). The data part is the MCP tool's
-  result; it is left out when `configuration.acceptedOutputModes` lists no JSON type. Streaming and `ListTasks`
+  query, `category` / `tag` / `featured` / `offset` / `limit` (→ list_items). A query with no letter or digit
+  matches nothing (as on `/.well-known/search`); caller text echoed in the Markdown is escaped. The data part is the
+  MCP tool's result (for `get_item`, the `ItemDetail` itself); it is left out when
+  `configuration.acceptedOutputModes` lists no JSON type. A message that names a `taskId` → `-32001` (this agent
+  keeps no tasks; a non-string `taskId` → `-32602`). Streaming and `ListTasks`
   → `-32004`, task methods → `-32001`, push-notification config → `-32003`, extended card → `-32007`, unknown →
-  `-32601`, no `params.message` → `-32602`; invalid JSON `-32700` / batch `-32600` (HTTP 400); notification → 202;
-  `GET` → 405; `OPTIONS` → 204 with CORS (`A2A-Version` allowed).
+  `-32601`, no `params.message` → `-32602`; invalid JSON `-32700` / batch or bad envelope (no `"jsonrpc": "2.0"`)
+  `-32600` (HTTP 400); a message without an `id` member is a notification → 202 with no body, while `"id": null`
+  is a request and gets its response; `GET` → 405; `OPTIONS` → 204 with CORS (`A2A-Version` allowed).
+- **Card hosting**: on Cloudflare static deploys `apps/web/public/_headers` gives both card paths CORS `*` and the
+  read API's `Cache-Control`, as the full template's card route does.
 
 ### Agent search (`/.well-known/search`)
 
-The Search for Agents convention: `GET /.well-known/search?q=<query>` (alias `query`; `limit` 1-50, default 10)
-answers `text/markdown`: `# Search results for: "<q>"`, the match count, then per hit `## n. [Name](page)`, the
-description, website, categories, tags and the `.md` twin and JSON URLs (same ranking as `search_items`). No `q` →
-400; `HEAD` → no body; `OPTIONS` → 204; other methods → 405. Every HTML page carries `agent:instructions`,
+The Search for Agents convention: `GET /.well-known/search?q=<query>` (alias `query`, only the first 500 characters
+are used; `limit` 1-50, default 10) answers `text/markdown`: `# Search results for: "<q>"` (the echoed query escapes
+`\`, `[`, `]`, `<`, `>` and `"`), the match count, then per hit `## n. [Name](page)`, the description, website,
+categories, tags and the `.md` twin and JSON URLs (same ranking as `search_items`). A query with no letter or digit
+gets the no-match answer rather than every item unranked. No `q` → 400; `HEAD` → no body; `OPTIONS` → 204; other methods → 405. Every HTML page carries `agent:instructions`,
 `agent:endpoint` (`<abs>/.well-known/search?q={query}`), `agent:method` (`GET`) and `agent:documentation`
 (`<abs>/llms.txt`) when the search is served.
 

@@ -3,6 +3,26 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-08: A2A agent and agent search review fixes
+
+Review of the A2A change below (PR #91), with the fixes the full template's review applied to the same contract
+(ever-works/directory-web-template#1276, Spec 069 there):
+
+- **`/a2a` envelope:** `"jsonrpc": "2.0"` is required (`-32600` otherwise); a request whose `id` is `null` gets its
+  response (only a message without `id` is a notification, 202); a named `A2A-Version` must match the send method
+  (`message/send` with `1.0` or `SendMessage` with `0.3` → `-32601`; with no version named the method decides); a
+  message that names a `taskId` → TaskNotFound (`-32001`), since the agent keeps no tasks.
+- **Results:** the `get_item` data part is the `ItemDetail` itself, as MCP `get_item` returns it (it was
+  `{ item, json }`; the JSON URL is in the Markdown part). A query with no letter or digit (`q=-`) matched every item
+  under "best match first"; it now gets the no-match answer, on `/.well-known/search` and in A2A. Caller text echoed
+  in the Markdown (query, category, tag, slug) is escaped, so `?q=[x](url)` no longer renders a link.
+- **OpenAPI:** `/a2a` documents the 202 notification answer and a JSON part that depends on `acceptedOutputModes`;
+  `q` loses `maxLength: 500` and says only the first 500 characters are used.
+- **Card hosting:** `apps/web/public/_headers` gives `/.well-known/agent-card.json` and `/.well-known/agent.json` CORS
+  `*` (and the read API's `Cache-Control`) on Cloudflare static deploys, as `/.well-known/mcp.json` has; browser-based
+  A2A clients could not read the card cross-origin.
+- **Tests:** `a2a.test.ts`, `agent-search.test.ts`, `build.test.ts` (new cases for each point above).
+
 ## 2026-12-07: Item relations review fixes
 
 Found while reviewing the item relations change below (PR #94):

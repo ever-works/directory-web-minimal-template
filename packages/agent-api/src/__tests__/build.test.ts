@@ -159,6 +159,20 @@ describe('discovery documents', () => {
         expect(noMcp.paths['/.well-known/search']).toBeUndefined();
     });
 
+    it('states the agent endpoints as they behave (q is cut, not refused; /a2a has a 202; JSON part conditional)', () => {
+        /* eslint-disable @typescript-eslint/no-explicit-any -- the OpenAPI document is read loosely here */
+        const doc = buildOpenApiDocument(info) as { paths: Record<string, any> };
+        const q = doc.paths['/.well-known/search'].get.parameters[0];
+        expect(q.name).toBe('q');
+        expect(q.schema.maxLength).toBeUndefined();
+        expect(q.description).toContain('first 500 characters');
+        const a2a = doc.paths['/a2a'].post;
+        expect(Object.keys(a2a.responses)).toEqual(['200', '202', '400']);
+        expect(a2a.responses['202'].content).toBeUndefined();
+        expect(a2a.description).toContain('unless `configuration.acceptedOutputModes` leaves JSON out');
+        /* eslint-enable @typescript-eslint/no-explicit-any */
+    });
+
     it('builds the MCP server card and API catalog', () => {
         expect(buildMcpServerCard(info)).toMatchObject({
             url: 'https://crm.ever.works/mcp',

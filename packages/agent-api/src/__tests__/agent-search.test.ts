@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { buildAgentSearchMeta, handleAgentSearchRequest, searchLimit } from '../agent-search';
+import {
+    buildAgentSearchMeta,
+    handleAgentSearchRequest,
+    quotedText,
+    runAgentSearch,
+    searchLimit
+} from '../agent-search';
 import { buildDirectoryInfo, createAgentDataset } from '../build';
 import { content } from './fixtures';
 
@@ -42,6 +48,31 @@ describe('/.well-known/search', () => {
         expect(await (await search('?query=crm&limit=1')).text()).not.toContain('## 2.');
         expect(await (await search('?q=zzzz')).text()).toContain('No tools in Awesome CRM match');
         expect((await search('')).status).toBe(400);
+    });
+
+    it('answers a query with no letter or digit as no match, not the whole directory', async () => {
+        for (const query of ['?q=-', '?q=%3F', '?q=%2B%2B%2B']) {
+            const response = await search(query);
+            expect(response.status).toBe(200);
+            const body = await response.text();
+            expect(body).toContain('No tools in Awesome CRM match');
+            expect(body).not.toContain('best match first');
+            expect(body).not.toContain('## 1.');
+        }
+        expect(runAgentSearch(dataset, '?!', 10)).toEqual({ query: '?!', total: 0, items: [] });
+    });
+
+    it('escapes the echoed query so it cannot form a link or an HTML tag', async () => {
+        const body = await (await search(`?q=${encodeURIComponent('[text](https://evil.example) <b> \\ "x"')}`)).text();
+        expect(body.split('\n')[0]).toBe(
+            '# Search results for: "\\[text\\](https://evil.example) \\<b\\> \\\\ \\"x\\""'
+        );
+        expect(quotedText('a\n [b]')).toBe('a \\[b\\]');
+    });
+
+    it('searches only the first 500 characters of q', async () => {
+        const body = await (await search(`?q=hubspot${'%20'.repeat(495)}zzzz`)).text();
+        expect(body).toContain('## 1. [HubSpot CRM]');
     });
 
     it('answers 405 to POST, 204 to OPTIONS and an empty body to HEAD', async () => {

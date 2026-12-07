@@ -8,6 +8,7 @@
  */
 
 import { A2A_PROTOCOL_VERSIONS } from './a2a';
+import { AGENT_SEARCH_MAX_QUERY_LENGTH } from './agent-search';
 import { MCP_TOOL_NAMES, SUPPORTED_PROTOCOL_VERSIONS } from './mcp';
 import type { DirectoryInfo } from './types';
 
@@ -103,7 +104,13 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                     '(retrieved entries with their page, website and JSON links; no generated answer). Every page advertises it ' +
                     'with <meta name="agent:endpoint">.',
                 parameters: [
-                    { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 500 } },
+                    {
+                        name: 'q',
+                        in: 'query',
+                        required: true,
+                        description: `Search text (\`query\` is accepted too); only the first ${AGENT_SEARCH_MAX_QUERY_LENGTH} characters are used.`,
+                        schema: { type: 'string' }
+                    },
                     { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 } }
                 ],
                 responses: {
@@ -120,11 +127,13 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                 summary: 'A2A agent (JSON-RPC 2.0, stateless)',
                 description:
                     `Agent2Agent protocol: \`SendMessage\` (protocol ${A2A_PROTOCOL_VERSIONS[0]}; send \`A2A-Version: 1.0\`) ` +
-                    'and `message/send` (0.3). Every reply is a direct Message with a Markdown text part and a JSON data part; no ' +
-                    `streaming, tasks or push notifications. Agent Card: ${directory.endpoints.agent_card ?? ''}.`,
+                    'and `message/send` (0.3). Every reply is a direct Message with a Markdown text part and, unless ' +
+                    '`configuration.acceptedOutputModes` leaves JSON out, a JSON data part; no streaming, tasks or push ' +
+                    `notifications. Agent Card: ${directory.endpoints.agent_card ?? ''}.`,
                 requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
                 responses: {
                     '200': { description: 'JSON-RPC response', content: { 'application/json': { schema: { type: 'object' } } } },
+                    '202': { description: 'Notification (a message without an `id` member) accepted (empty body)' },
                     '400': { description: 'Invalid JSON or JSON-RPC envelope (batches are not supported)' }
                 }
             }

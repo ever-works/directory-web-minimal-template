@@ -28,11 +28,11 @@ const sendV1 = (parts: unknown[], extra: Record<string, unknown> = {}) => ({
     method: 'SendMessage',
     params: { message: { messageId: 'm1', role: 'ROLE_USER', parts, ...extra } }
 });
-const sendV03 = (parts: unknown[]) => ({
+const sendV03 = (parts: unknown[], extra: Record<string, unknown> = {}) => ({
     jsonrpc: '2.0',
     id: 'r1',
     method: 'message/send',
-    params: { message: { kind: 'message', messageId: 'm1', role: 'user', parts } }
+    params: { message: { kind: 'message', messageId: 'm1', role: 'user', parts, ...extra } }
 });
 
 describe('Agent Card', () => {
@@ -104,10 +104,69 @@ describe('A2A JSON-RPC endpoint', () => {
     it('returns one item for a data part with a slug, and says so for an unknown slug', async () => {
         const found = (await rpc(sendV1([{ data: { slug: 'hubspot' } }]))).body.result.message;
         expect(found.parts[0].text.startsWith(`# [HubSpot CRM](${SITE}/item/hubspot)`)).toBe(true);
-        expect(found.parts[1].data.item.slug).toBe('hubspot');
-        expect(found.parts[1].data.json).toBe(`${SITE}/data/items/hubspot.json`);
+        expect(found.parts[0].text).toContain(`${SITE}/data/items/hubspot.json (JSON)`);
         const missing = (await rpc(sendV1([{ data: { slug: 'nope' } }]))).body.result.message;
         expect(missing.parts[1].data.error).toBe('not_found');
+    });
+
+    it('get_item data is the MCP get_item result itself (ItemDetail), in both protocol lines', async () => {
+        const detail = JSON.parse(JSON.stringify(await dataset.getItem('hubspot')));
+        const v1 = (await rpc(sendV1([{ data: { slug: 'hubspot' } }]))).body.result.message.parts[1].data;
+        expect(v1).toEqual(detail);
+        expect(v1.slug).toBe('hubspot');
+        expect('item' in v1).toBe(false);
+        const v03 = (await rpc(sendV03([{ kind: 'data', data: { slug: 'hubspot' } }]))).body.result.parts[1].data;
+        expect(v03).toEqual(v1);
+    });
+
+    it('escapes caller text echoed in Markdown (category, tag, unknown slug)', async () => {
+        const listed = (await rpc(sendV03([{ kind: 'data', data: { tag: '[x](https://evil.example) "q"' } }]))).body
+            .result;
+        expect(listed.parts[0].text.split('\n')[0]).toBe('# Tools (tag "\\[x\\](https://evil.example) \\"q\\"")');
+        const missing = (await rpc(sendV1([{ data: { slug: '<b>[x](y)' } }]))).body.result.message;
+        expect(missing.parts[0].text).toContain('slug "\\<b\\>\\[x\\](y)"');
+    });
+
+    it('a text with no letter or digit matches nothing rather than every item', async () => {
+        const message = (await rpc(sendV1([{ text: '?' }]))).body.result.message;
+        expect(message.metadata).toEqual({ skill: 'search_items' });
+        expect(message.parts[1].data).toMatchObject({ total: 0, items: [] });
+        expect(message.parts[0].text).toContain('No tools in Awesome CRM match');
+    });
+
+    it('refuses the other protocol line’s send method when the request names a version', async () => {
+        const v03Method = await rpc(sendV03([{ kind: 'text', text: 'hubspot' }]), { 'A2A-Version': '1.0' });
+        expect(v03Method.body.error.code).toBe(-32601);
+        expect(v03Method.body.error.message).toContain('Use SendMessage');
+        expect('result' in v03Method.body).toBe(false);
+        const v1Method = await rpc(sendV1([{ text: 'hubspot' }]), { 'A2A-Version': '0.3' });
+        expect(v1Method.body.error.code).toBe(-32601);
+        expect(v1Method.body.error.message).toContain('Use message/send');
+    });
+
+    it('serves each send method in its own line, and a SendMessage that names no version as 1.0', async () => {
+        expect(
+            (await rpc(sendV03([{ kind: 'text', text: 'hubspot' }]), { 'A2A-Version': '0.3' })).body.result.kind
+        ).toBe('message');
+        expect((await rpc(sendV1([{ text: 'hubspot' }]), { 'A2A-Version': '1.0.0' })).body.result.message.role).toBe(
+            'ROLE_AGENT'
+        );
+        expect((await rpc(sendV1([{ text: 'hubspot' }]))).body.result.message.role).toBe('ROLE_AGENT');
+    });
+
+    it('answers a message that names a task with TaskNotFound (-32001): this agent keeps no tasks', async () => {
+        const v1 = await rpc(sendV1([{ text: 'hubspot' }], { taskId: 'task-1' }), { 'A2A-Version': '1.0' });
+        expect(v1.body.error.code).toBe(-32001);
+        expect(v1.body.id).toBe(1);
+        expect((await rpc(sendV1([{ text: 'hubspot' }], { taskId: 7 }))).body.error.code).toBe(-32602);
+        expect((await rpc(sendV1([{ text: 'hubspot' }], { taskId: '' }))).body.result.message.role).toBe('ROLE_AGENT');
+    });
+
+    it('answers a request whose id is null (it is not a notification)', async () => {
+        const { status, body } = await rpc({ ...sendV1([{ text: 'hubspot' }]), id: null }, { 'A2A-Version': '1.0' });
+        expect(status).toBe(200);
+        expect(body.id).toBeNull();
+        expect(body.result.message.parts[1].data.items[0].slug).toBe('hubspot');
     });
 
     it('lists a tag for a data part without a query; an empty message gets help', async () => {
@@ -133,8 +192,20 @@ describe('A2A JSON-RPC endpoint', () => {
     it('validates the envelope; GET is 405 and OPTIONS 204', async () => {
         expect((await rpc('{not json')).status).toBe(400);
         expect((await rpc([sendV1([])])).body.error.code).toBe(-32600);
+        expect((await rpc({ jsonrpc: '1.0', id: 1, method: 'SendMessage' })).body.error.code).toBe(-32600);
+        const noVersion = await rpc({ id: 1, method: 'SendMessage', params: { message: { parts: [{ text: 'x' }] } } });
+        expect(noVersion.status).toBe(400);
+        expect(noVersion.body.error.code).toBe(-32600);
+        for (const badId of [true, { n: 1 }, [1]]) {
+            const invalidId = await rpc({ ...sendV1([{ text: 'hubspot' }]), id: badId });
+            expect(invalidId.status).toBe(400);
+            expect(invalidId.body.error.code).toBe(-32600);
+            expect(invalidId.body.id).toBeNull();
+        }
         expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'SendMessage', params: {} })).body.error.code).toBe(-32602);
-        expect((await rpc({ jsonrpc: '2.0', method: 'SendMessage', params: {} })).status).toBe(202);
+        const notification = await rpc({ jsonrpc: '2.0', method: 'SendMessage', params: {} });
+        expect(notification.status).toBe(202);
+        expect(notification.body).toBeNull();
         expect((await handleA2aRequest(new Request(`${SITE}/a2a`), { loadDataset })).status).toBe(405);
         const options = await handleA2aRequest(new Request(`${SITE}/a2a`, { method: 'OPTIONS' }), { loadDataset });
         expect(options.status).toBe(204);

@@ -8,18 +8,23 @@
  * `<meta name="agent:instructions|agent:endpoint|agent:method|agent:documentation">`. The results come from the
  * directory's own ranking (`searchSummaries`, the same as the MCP `search_items` tool), so no external index is needed.
  *
- * - `q` (or `query`): the search text, required; `limit`: 1-50, default 10.
+ * - `q` (or `query`): the search text, required (the first 500 characters are used); `limit`: 1-50, default 10.
+ *   A query with no letter or digit matches nothing.
  * - `GET` / `HEAD` -> 200 `text/markdown`; a missing `q` -> 400 with usage.
  * - `OPTIONS` -> 204 CORS preflight; any other method -> 405.
+ * - CORS `*` and `Cache-Control` as the read API (`/data/*` in `apps/web/public/_headers`).
  *
  * Framework-free (WHATWG `Request` / `Response`): runs in Astro endpoints and the Cloudflare Worker.
  */
 
 import { searchSummaries } from './mcp';
+import { tokenize } from './search';
 import type { AgentDataset, DirectoryInfo, ItemSummary } from './types';
 
 export const AGENT_SEARCH_DEFAULT_LIMIT = 10;
 export const AGENT_SEARCH_MAX_LIMIT = 50;
+/** Characters of `q` that are searched; the rest is ignored. */
+export const AGENT_SEARCH_MAX_QUERY_LENGTH = 500;
 export const AGENT_SEARCH_CONTENT_TYPE = 'text/markdown; charset=utf-8';
 
 const SEARCH_CORS_HEADERS: Readonly<Record<string, string>> = {
@@ -74,6 +79,14 @@ function oneLine(value: string): string {
     return value.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Caller text echoed inside a quoted Markdown phrase (`"…"`): one line, with `\`, `[`, `]`, `<`, `>` and `"` escaped,
+ * so it can neither form a link or an HTML tag nor close the quotes.
+ */
+export function quotedText(value: string): string {
+    return oneLine(value).replace(/[\\[\]<>"]/g, '\\$&');
+}
+
 /** `/data/items/{slug}.json` for one item. */
 export function itemJsonUrl(directory: Pick<DirectoryInfo, 'endpoints'>, slug: string): string {
     return directory.endpoints.item.replace('{slug}', encodeURIComponent(slug));
@@ -109,16 +122,19 @@ export interface AgentSearchResult {
     items: ItemSummary[];
 }
 
-/** Best matches for `query` (every token must match), capped at `limit`. */
+/**
+ * Best matches for `query` (every token must match), capped at `limit`. A query with no letter or digit (`-`, `?`)
+ * has no token to rank by, so it matches nothing rather than every item unranked.
+ */
 export function runAgentSearch(dataset: Pick<AgentDataset, 'items'>, query: string, limit: number): AgentSearchResult {
-    const hits = searchSummaries(dataset.items, query);
+    const hits = tokenize(query).length > 0 ? searchSummaries(dataset.items, query) : [];
     return { query, total: hits.length, items: hits.slice(0, limit) };
 }
 
 /** The Markdown answer of `/.well-known/search` (also the text part of an A2A search reply). */
 export function renderAgentSearchMarkdown(directory: DirectoryInfo, result: AgentSearchResult): string {
     const items = directory.items_name.toLowerCase();
-    const lines = [`# Search results for: "${oneLine(result.query).replace(/"/g, '\\"')}"`, ''];
+    const lines = [`# Search results for: "${quotedText(result.query)}"`, ''];
     if (result.items.length === 0) {
         lines.push(
             `No ${items} in ${directory.name} match every word of this query. Try fewer or broader words, ` +
@@ -193,7 +209,11 @@ export async function handleAgentSearchRequest(
 
     try {
         const dataset = await options.loadDataset();
-        const result = runAgentSearch(dataset, query.slice(0, 500), searchLimit(params.get('limit')));
+        const result = runAgentSearch(
+            dataset,
+            query.slice(0, AGENT_SEARCH_MAX_QUERY_LENGTH),
+            searchLimit(params.get('limit'))
+        );
         return markdownResponse(renderAgentSearchMarkdown(dataset.directory, result), 200, method);
     } catch (error) {
         console.error('[agent-search] request failed:', error);
