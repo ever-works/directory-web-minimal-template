@@ -330,6 +330,20 @@
     .dw-panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 1.25rem; }
     .dw-panel + .dw-panel { margin-top: 1rem; }
     .dw-panel h2 { margin: 0 0 0.75rem; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+    .dw-relations { display: grid; gap: 1.25rem; margin-top: 2rem; }
+    .dw-relations h2 { margin-bottom: 0.5rem; }
+    .dw-relations-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .dw-relations-list li { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 100%; }
+    .dw-relations-list .dw-chip { font-size: 0.8125rem; padding: 0.25rem 0.75rem; }
+    .dw-relations-list a.dw-chip { color: var(--foreground); }
+    .dw-relations-list span.dw-chip { cursor: default; }
+    .dw-relations-list span.dw-chip:hover { color: var(--muted-foreground); border-color: var(--border); }
+    .dw-relations-external { display: inline-flex; padding: 0.25rem; border-radius: var(--radius); color: var(--muted-foreground); }
+    .dw-relations-external:hover { color: var(--foreground); }
+    .dw-relations-external:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .dw-relations-all { padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.875rem; font-weight: 500; }
+    .dw-relations-all a { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--muted-foreground); }
+    .dw-relations-all a:hover { color: var(--foreground); }
     .dw-info { display: grid; gap: 0.625rem; font-size: 0.875rem; }
     .dw-info div { display: flex; justify-content: space-between; gap: 1rem; }
     .dw-info dt { color: var(--muted-foreground); }
