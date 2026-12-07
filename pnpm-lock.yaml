@@ -563,6 +563,9 @@ importers:
       '@ever-works/plugin-filters':
         specifier: workspace:*
         version: link:../../packages/plugin-filters
+      '@ever-works/plugin-item-relations':
+        specifier: workspace:*
+        version: link:../../packages/plugin-item-relations
       '@ever-works/plugin-pagination':
         specifier: workspace:*
         version: link:../../packages/plugin-pagination
