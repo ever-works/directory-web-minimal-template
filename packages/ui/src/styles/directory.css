@@ -236,6 +236,9 @@
     .dw-card-link { color: inherit; }
     .dw-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
     .dw-card-host { margin-top: 0.125rem; font-size: 0.75rem; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dw-card-host-noted { display: flex; gap: 0.25rem; }
+    .dw-card-host-noted > * { flex: none; }
+    .dw-card-host-noted > .dw-card-host-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .dw-badge-featured {
         flex: none; font-size: 0.75rem; font-weight: 500; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 999px;
         background: color-mix(in oklab, var(--primary) 12%, transparent); color: var(--primary);
