@@ -5,15 +5,15 @@
 
 import type { APIRoute } from 'astro';
 import { getContent } from '../lib/content';
+import { getSite } from '../lib/site';
 import { buildFeedEntries, generateRss, resolveRssConfig } from '@ever-works/plugin-rss';
 
 export const GET: APIRoute = async () => {
     const { items, config: siteConfig } = await getContent();
+    // The pages' own site URL (SITE_URL, then app_url), so every link stays absolute when works.yml has no app_url.
+    const { siteUrl } = await getSite();
 
-    const rssConfig = resolveRssConfig(
-        { siteUrl: siteConfig.app_url, rssFilename: 'feed.xml' },
-        siteConfig.company_name
-    );
+    const rssConfig = resolveRssConfig({ siteUrl, rssFilename: 'feed.xml' }, siteConfig.company_name);
 
     const entries = buildFeedEntries(items, rssConfig);
     const xml = generateRss(entries, rssConfig);
