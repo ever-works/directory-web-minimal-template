@@ -3,7 +3,7 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
-## 2026-11-26 — Cloudflare route fallback: no DNS record when a proxied wildcard covers the host
+## 2026-12-07 — Cloudflare route fallback: no DNS record when a proxied wildcard covers the host
 
 The `ever.works` zone is on Cloudflare's Free plan, which allows 200 DNS records, and it holds 181. It now also has a
 proxied `*.ever.works` record. A Workers route receives traffic for any proxied hostname, including one that only the
@@ -18,6 +18,70 @@ domains.
   wildcard-served host has no marker record.
 - **Tests:** 5 new cases in `apps/web/scripts/cloudflare-route.test.ts`.
 - **Docs:** spec `.specify/features/cloudflare-deploy.md` (DNS record rules) and the workflow header comment.
+
+## 2026-11-30 — Vercel token kept off the command line
+
+- **`deploy_vercel.yaml`:** no step passes `VERCEL_TOKEN` as an argument any more, where any other process on a
+  shared self-hosted runner can read it (`/proc/<pid>/cmdline`, `ps`). The `vercel` commands (`link`, `env rm`,
+  `env add`, `pull`, `deploy`, `build`) drop `--token`: the CLI reads `VERCEL_TOKEN` from the job environment
+  (read on its own since vercel 50.42.0; the workflow installs `vercel@latest`). The four `curl` calls to the Vercel API
+  read their `Authorization` header from stdin (`-H @-`, fed by the `printf` builtin) instead of `-H "...$VERCEL_TOKEN"`.
+  An empty `VERCEL_TOKEN` now stops the run in "Install Vercel CLI", before any API call: without the variable the
+  CLI would fall back to a login stored on the runner.
+
+## 2026-11-30 — Kubernetes image-pull credential kept off the command line
+
+- **`deploy_k8s.yaml`:** the image-pull secret's password no longer reaches `kubectl` as an argument
+  (`--docker-password=...`), where any other process on a shared self-hosted runner can read it
+  (`/proc/<pid>/cmdline`, `ps`). `jq` reads the values from its environment and writes the `.dockerconfigjson`
+  `kubectl create secret docker-registry` built into a private directory under `RUNNER_TEMP` (`umask 077`, removed
+  when the step ends), and `kubectl create secret generic --type=kubernetes.io/dockerconfigjson --from-file=...`
+  reads it. The Secret holds the same JSON value (byte-identical for token-shaped values; Go's encoder escapes `<>&`,
+  jq does not) with the same apply mode and annotation cleanup. As before, an empty server, user name or password
+  fails the step (now with an error naming the variable, never a value), and so does a failing `kubectl create`
+  (`set -euo pipefail`).
+
+## 2026-11-30 — Kubernetes image-pull secret reads `REGISTRY_GHCR_READ_TOKEN`
+
+- **`deploy_k8s.yaml`:** the image-pull secret's password is `REGISTRY_PASSWORD`, else `REGISTRY_GHCR_READ_TOKEN`
+  (new), else the run's own `GITHUB_TOKEN`. The middle name was `GITHUB_READ_PACKAGES_TOKEN`, which GitHub never
+  stores (no secret name may start with `GITHUB_`), so without a classic PAT in `REGISTRY_PASSWORD` the pull secret
+  got the run's own token, which expires after the run. Ever Works pushes the member's read-packages token under the
+  new name. A fine-grained token there (`github_pat_...`, refused by GHCR) is skipped with a warning that names no
+  value. The pull secret is now applied server-side, so the credential is no longer copied into the object's
+  `last-applied-configuration` annotation; the workflow removes that annotation from a pull secret an earlier
+  deploy left it on (server-side apply by kubectl would keep it up to date).
+- **Docs:** `.deploy/k8s-platform/README.md` lists the four registry secrets, which Ever Works manages.
+
+## 2026-11-30 — Kubernetes deploy checks; no build attestations
+
+- **`deploy_k8s.yaml`:** before the image build it now stops when the `K8S_TOKEN` kubeconfig is not set, or when
+  `K8S_CLUSTER_SOURCE` names a platform-managed cluster (the platform deploys those itself; unset = a repository
+  set up by hand). The `K8S_KUBE_CONTEXT` the platform pushes is now applied (`kubectl config use-context`); before,
+  the kubeconfig's current-context was always used. If a context was cleared in the platform but the
+  `K8S_KUBE_CONTEXT` secret is still in the repository, that old context is now used: delete the secret. Same checks
+  as `ever-works/web-template`'s workflow. The kubeconfig file now lives under `RUNNER_TEMP` (emptied after each job).
+- **`k8s-build.yml`:** the image build sets `provenance: false` and `sbom: false`, as `deploy_k8s.yaml` already did.
+  On a public repository the provenance attestation is public and records the build arguments. Images built before
+  this change keep theirs.
+- **Docs:** `.deploy/k8s-platform/README.md` lists the cluster-access secrets.
+
+## 2026-11-29 — Deploy workflows accept the platform's `commit_sha` / `pr_number` inputs
+
+The Ever Works platform dispatches the deploy workflows with `environment` and, when it has them, `commit_sha`
+(a rollback or a given commit) and `pr_number` (a preview). `deploy_cloudflare.yaml`, `deploy_vercel.yaml`,
+`deploy_k8s.yaml` and `deploy_prod.yaml` declared only `environment`, and GitHub refuses a dispatch with an
+undeclared input (HTTP 422), so those deploys never started.
+
+- **Inputs:** all four declare `commit_sha` and `pr_number`; `deploy_prod.yaml` passes them on.
+  `commit_sha` must be a full commit id and is checked out instead of the branch head; `pr_number` is only logged.
+  `deploy_k8s.yaml` tags and labels the image with the commit it built. On Cloudflare, a commit older than the deploy
+  files the workflow reads (`scripts/cloudflare-route.ts`, `src/worker/mcp-worker.ts`) stops with a clear error.
+- **Production only on Cloudflare and Kubernetes:** a directory has one Worker, and the Kubernetes objects are named
+  after the repository alone, so a non-production deploy would replace the live site. Both now stop with an error
+  instead (before, a preview dispatch with `pr_number` failed on the undeclared input, and one without it replaced
+  the live site). Vercel keeps its preview environment.
+- **Vercel:** the environment name, which later steps put into `vercel` commands, must be a plain name.
 
 ## 2026-11-22 — Cloudflare deploy: Workers route fallback past 100 custom domains per zone
 

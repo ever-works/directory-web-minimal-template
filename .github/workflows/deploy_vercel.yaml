@@ -11,6 +11,13 @@ name: Vercel Deployment
 # stack: `framework: astro`, `pnpm --filter @ever-works/web-minimal build`,
 # and the @astrojs/vercel adapter (which writes .vercel/output/ on its own
 # when `output: 'static'`).
+#
+# Inputs: `environment`; `commit_sha` deploys that commit (a full commit id of
+# this repository; Ever Works sends one of the dispatched branch) instead of the
+# branch head, e.g. a rollback; `pr_number` is logged only (a preview is
+# dispatched on the pull request's branch). Ever Works
+# sends `commit_sha` / `pr_number` when it has them, and GitHub refuses a
+# dispatch whose inputs the workflow does not declare (HTTP 422).
 
 on:
   workflow_dispatch:
@@ -19,10 +26,24 @@ on:
         description: 'Vercel environment to deploy to (e.g., production, staging, preview)'
         required: true
         type: string
+      commit_sha:
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
+        required: false
+        type: string
+      pr_number:
+        description: 'Pull request number, for the log'
+        required: false
+        type: string
   workflow_call:
     inputs:
       environment:
         required: true
+        type: string
+      commit_sha:
+        required: false
+        type: string
+      pr_number:
+        required: false
         type: string
 
 permissions:
@@ -51,9 +72,32 @@ jobs:
     runs-on: ${{ vars.RUNNER_LINUX_X64_4 || 'ubuntu-latest' }}
     steps:
       - name: Target environment
-        run: echo "Deploying to ${{ inputs.environment }}"
+        env:
+          VERCEL_ENVIRONMENT: ${{ inputs.environment }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          # Later steps put the environment name into commands: a plain name only
+          # (checked before it is printed).
+          env_re='^[A-Za-z0-9_-]+$'
+          if ! [[ "$VERCEL_ENVIRONMENT" =~ $env_re ]]; then
+            echo "::error::environment must be a plain name (letters, digits, '-', '_')"
+            exit 1
+          fi
+          echo "Deploying to $VERCEL_ENVIRONMENT"
+          sha_re='^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$'
+          # [[ =~ ]] matches the whole value (grep would pass a value with a matching line).
+          if [ -n "$COMMIT_SHA" ] && ! [[ "$COMMIT_SHA" =~ $sha_re ]]; then
+            echo "::error::commit_sha is not a full commit id"
+            exit 1
+          fi
+          if [ -n "$COMMIT_SHA" ]; then echo "Commit: $COMMIT_SHA"; fi
+          if [ -n "$PR_NUMBER" ]; then echo "Pull request: #${PR_NUMBER//[^0-9]/}"; fi
 
       - uses: actions/checkout@v7
+        with:
+          # Empty = the dispatched branch (or the pushed commit).
+          ref: ${{ inputs.commit_sha }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -184,15 +228,25 @@ jobs:
           echo "Tracked npm configuration restored to its committed state."
 
       - name: Install Vercel CLI
-        run: pnpm add --global vercel@latest
+        # No step passes the token on a command line (`--token`, a curl `-H`): an argument is
+        # readable by every process on a shared runner (/proc/<pid>/cmdline). The CLI reads
+        # VERCEL_TOKEN from the job environment (vercel >= 50.42.0); curl reads its
+        # Authorization header from stdin (`-H @-`). Without the variable the CLI would fall
+        # back to a login stored on the runner, so an empty one stops the deploy here.
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN is empty: set the VERCEL_TOKEN repository or organization secret"
+            exit 1
+          fi
+          pnpm add --global vercel@latest
 
       - name: Sync Vercel project settings for remote build
         run: |
           API_URL="https://api.vercel.com/v9/projects/${{ github.event.repository.name }}"
           [ -n "$VERCEL_TEAM_SCOPE" ] && API_URL="${API_URL}?slug=${VERCEL_TEAM_SCOPE}"
 
-          RESPONSE=$(curl -s -w "\n%{http_code}" -X PATCH "$API_URL" \
-            -H "Authorization: Bearer $VERCEL_TOKEN" \
+          RESPONSE=$(printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" | curl -s -w "\n%{http_code}" -X PATCH "$API_URL" \
+            -H @- \
             -H "Content-Type: application/json" \
             -d '{
               "framework": "astro",
@@ -213,8 +267,8 @@ jobs:
             CREATE_API_URL="https://api.vercel.com/v9/projects"
             [ -n "$VERCEL_TEAM_SCOPE" ] && CREATE_API_URL="${CREATE_API_URL}?slug=${VERCEL_TEAM_SCOPE}"
 
-            CREATE_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$CREATE_API_URL" \
-              -H "Authorization: Bearer $VERCEL_TOKEN" \
+            CREATE_RESPONSE=$(printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" | curl -s -w "\n%{http_code}" -X POST "$CREATE_API_URL" \
+              -H @- \
               -H "Content-Type: application/json" \
               -d '{
                 "name": "${{ github.event.repository.name }}",
@@ -236,8 +290,8 @@ jobs:
               exit 1
             fi
 
-            RESPONSE=$(curl -s -w "\n%{http_code}" -X PATCH "$API_URL" \
-              -H "Authorization: Bearer $VERCEL_TOKEN" \
+            RESPONSE=$(printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" | curl -s -w "\n%{http_code}" -X PATCH "$API_URL" \
+              -H @- \
               -H "Content-Type: application/json" \
               -d '{
                 "framework": "astro",
@@ -291,8 +345,8 @@ jobs:
           API_URL="https://api.vercel.com/v9/projects/${{ github.event.repository.name }}"
           [ -n "$VERCEL_TEAM_SCOPE" ] && API_URL="${API_URL}?slug=${VERCEL_TEAM_SCOPE}"
 
-          FRAMEWORK=$(curl -s "$API_URL" \
-            -H "Authorization: Bearer $VERCEL_TOKEN" \
+          FRAMEWORK=$(printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" | curl -s "$API_URL" \
+            -H @- \
             | jq -r '.framework // "null"')
 
           echo "Vercel project framework: $FRAMEWORK"
@@ -316,14 +370,14 @@ jobs:
         run: |
           SCOPE_FLAG=""
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-          vercel link --yes $SCOPE_FLAG --project ${{ github.event.repository.name }} --token="$VERCEL_TOKEN"
+          vercel link --yes $SCOPE_FLAG --project ${{ github.event.repository.name }}
 
       - name: Set DATA_REPOSITORY env variable
         run: |
           SCOPE_FLAG=""
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-          vercel env rm DATA_REPOSITORY ${{ inputs.environment }} --yes $SCOPE_FLAG --token "$VERCEL_TOKEN" || true
-          echo -n "$DATA_REPOSITORY" | vercel env add DATA_REPOSITORY ${{ inputs.environment }} $SCOPE_FLAG --token "$VERCEL_TOKEN"
+          vercel env rm DATA_REPOSITORY ${{ inputs.environment }} --yes $SCOPE_FLAG || true
+          echo -n "$DATA_REPOSITORY" | vercel env add DATA_REPOSITORY ${{ inputs.environment }} $SCOPE_FLAG
 
       - name: Set GH_TOKEN env variable
         run: |
@@ -333,8 +387,8 @@ jobs:
           fi
           SCOPE_FLAG=""
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-          vercel env rm GH_TOKEN ${{ inputs.environment }} --yes $SCOPE_FLAG --token "$VERCEL_TOKEN" || true
-          echo -n "$GH_TOKEN" | vercel env add GH_TOKEN ${{ inputs.environment }} $SCOPE_FLAG --token "$VERCEL_TOKEN"
+          vercel env rm GH_TOKEN ${{ inputs.environment }} --yes $SCOPE_FLAG || true
+          echo -n "$GH_TOKEN" | vercel env add GH_TOKEN ${{ inputs.environment }} $SCOPE_FLAG
 
       - name: Set CRON_SECRET env variable
         env:
@@ -343,8 +397,8 @@ jobs:
           if [ -n "$CRON_SECRET" ]; then
             SCOPE_FLAG=""
             [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-            vercel env rm CRON_SECRET ${{ inputs.environment }} --yes $SCOPE_FLAG --token "$VERCEL_TOKEN" || true
-            echo -n "$CRON_SECRET" | vercel env add CRON_SECRET ${{ inputs.environment }} $SCOPE_FLAG --token "$VERCEL_TOKEN"
+            vercel env rm CRON_SECRET ${{ inputs.environment }} --yes $SCOPE_FLAG || true
+            echo -n "$CRON_SECRET" | vercel env add CRON_SECRET ${{ inputs.environment }} $SCOPE_FLAG
           fi
 
       - name: Set WEBHOOK_SECRET env variable
@@ -357,15 +411,15 @@ jobs:
           if [ -n "$WEBHOOK_SECRET" ]; then
             SCOPE_FLAG=""
             [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-            vercel env rm WEBHOOK_SECRET ${{ inputs.environment }} --yes $SCOPE_FLAG --token "$VERCEL_TOKEN" || true
-            echo -n "$WEBHOOK_SECRET" | vercel env add WEBHOOK_SECRET ${{ inputs.environment }} $SCOPE_FLAG --token "$VERCEL_TOKEN"
+            vercel env rm WEBHOOK_SECRET ${{ inputs.environment }} --yes $SCOPE_FLAG || true
+            echo -n "$WEBHOOK_SECRET" | vercel env add WEBHOOK_SECRET ${{ inputs.environment }} $SCOPE_FLAG
           fi
 
       - name: Pull Vercel settings
         run: |
           SCOPE_FLAG=""
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-          vercel pull --yes $SCOPE_FLAG --environment=${{ inputs.environment }} --token="$VERCEL_TOKEN"
+          vercel pull --yes $SCOPE_FLAG --environment=${{ inputs.environment }}
 
       - name: Deploy with remote Vercel build
         id: deploy_remote
@@ -375,14 +429,14 @@ jobs:
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
           PROD_FLAG=""
           [ "${{ inputs.environment }}" = "production" ] && PROD_FLAG="--prod"
-          vercel deploy --archive=tgz $SCOPE_FLAG $PROD_FLAG --token="$VERCEL_TOKEN"
+          vercel deploy --archive=tgz $SCOPE_FLAG $PROD_FLAG
 
       - name: Pull Vercel settings for prebuilt fallback
         if: steps.deploy_remote.outcome == 'failure'
         run: |
           SCOPE_FLAG=""
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
-          vercel pull --yes $SCOPE_FLAG --environment=${{ inputs.environment }} --token="$VERCEL_TOKEN"
+          vercel pull --yes $SCOPE_FLAG --environment=${{ inputs.environment }}
           cat .vercel/project.json
 
       - name: Build project artifacts
@@ -392,7 +446,7 @@ jobs:
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
           PROD_FLAG=""
           [ "${{ inputs.environment }}" = "production" ] && PROD_FLAG="--prod"
-          vercel build $SCOPE_FLAG $PROD_FLAG --token="$VERCEL_TOKEN"
+          vercel build $SCOPE_FLAG $PROD_FLAG
 
       - name: Verify prebuilt output
         if: steps.deploy_remote.outcome == 'failure'
@@ -423,7 +477,7 @@ jobs:
           [ -n "$VERCEL_TEAM_SCOPE" ] && SCOPE_FLAG="--scope $VERCEL_TEAM_SCOPE"
           PROD_FLAG=""
           [ "${{ inputs.environment }}" = "production" ] && PROD_FLAG="--prod"
-          vercel deploy --prebuilt --archive=tgz $SCOPE_FLAG $PROD_FLAG --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --archive=tgz $SCOPE_FLAG $PROD_FLAG
 
       - name: Deployment summary
         if: success()

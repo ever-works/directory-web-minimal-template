@@ -1,22 +1,45 @@
 name: Kubernetes Deployment
 
 # Dispatched by the Ever Works platform via @ever-works/k8s-plugin's
-# `getWorkflowFilenames()`. The platform pushes the secrets this workflow
-# reads (KUBECONFIG, K8S_TOKEN, K8S_NAMESPACE, registry creds, etc.) before
-# triggering the dispatch.
+# `getWorkflowFilenames()` for a bring-your-own cluster. The platform pushes
+# the secrets this workflow reads (K8S_TOKEN = the kubeconfig,
+# K8S_KUBE_CONTEXT, K8S_CLUSTER_SOURCE, K8S_NAMESPACE, registry creds, etc.)
+# before triggering the dispatch.
+#
+# Inputs: `environment` (only `production`: every object is named after the
+# repository alone, so another environment would replace the production one);
+# `commit_sha` deploys that commit (a full commit id of this repository; Ever
+# Works sends one of the dispatched branch) instead of the branch head, e.g. a
+# rollback; `pr_number` is logged only. Ever Works
+# sends `commit_sha` / `pr_number` when it has them, and GitHub refuses a
+# dispatch whose inputs the workflow does not declare (HTTP 422).
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target environment (production, staging, …)'
+        description: 'Target environment (only production)'
         required: true
         type: string
         default: production
+      commit_sha:
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
+        required: false
+        type: string
+      pr_number:
+        description: 'Pull request number, for the log'
+        required: false
+        type: string
   workflow_call:
     inputs:
       environment:
         required: true
+        type: string
+      commit_sha:
+        required: false
+        type: string
+      pr_number:
+        required: false
         type: string
 
 permissions:
@@ -61,9 +84,46 @@ jobs:
       K8S_REGISTRY_VISIBILITY: ${{ secrets.K8S_REGISTRY_VISIBILITY || 'auto' }}
     steps:
       - name: Echo target environment
-        run: echo "Deploying to ${{ inputs.environment }}"
+        env:
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HAS_KUBECONFIG: ${{ secrets.K8S_TOKEN != '' }}
+          CLUSTER_SOURCE: ${{ secrets.K8S_CLUSTER_SOURCE }}
+        run: |
+          # Fail before the image build, not after it.
+          # The platform deploys its own clusters server-side; a K8S_TOKEN
+          # left in a repository whose Work now targets one of them must
+          # not be used from here. (Unset = a repository set up by hand.)
+          # Checked first: such a repository usually has no K8S_TOKEN, and
+          # "no kubeconfig" would point at the wrong fix. The value is not
+          # printed: GitHub masks secret values in the log anyway.
+          if [ -n "$CLUSTER_SOURCE" ] && [ "$CLUSTER_SOURCE" != "custom-kubeconfig" ]; then
+            echo "::error::This repository's Work deploys to a platform-managed cluster (K8S_CLUSTER_SOURCE is not custom-kubeconfig); the platform applies it, not this workflow."
+            exit 1
+          fi
+          if [ "$HAS_KUBECONFIG" != "true" ]; then
+            echo "::error::No kubeconfig: the K8S_TOKEN secret is not set."
+            exit 1
+          fi
+          if [ "$TARGET_ENVIRONMENT" != "production" ]; then
+            echo "::error::Only production deploys to an own cluster are supported: the objects are named after the repository alone, so a '$TARGET_ENVIRONMENT' deploy would replace production."
+            exit 1
+          fi
+          echo "Deploying to $TARGET_ENVIRONMENT"
+          sha_re='^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$'
+          # [[ =~ ]] matches the whole value (grep would pass a value with a matching line).
+          if [ -n "$COMMIT_SHA" ] && ! [[ "$COMMIT_SHA" =~ $sha_re ]]; then
+            echo "::error::commit_sha is not a full commit id"
+            exit 1
+          fi
+          if [ -n "$COMMIT_SHA" ]; then echo "Commit: $COMMIT_SHA"; fi
+          if [ -n "$PR_NUMBER" ]; then echo "Pull request: #${PR_NUMBER//[^0-9]/}"; fi
 
       - uses: actions/checkout@v7
+        with:
+          # Empty = the dispatched branch (or the pushed commit).
+          ref: ${{ inputs.commit_sha }}
 
       # ---- Image tag ------------------------------------------------
 
@@ -76,7 +136,10 @@ jobs:
           REGISTRY_OWNER="${{ secrets.K8S_REGISTRY_OWNER }}"
           REGISTRY_OWNER="${REGISTRY_OWNER:-$REPO_OWNER}"
           REGISTRY_OWNER="$(echo "$REGISTRY_OWNER" | tr '[:upper:]' '[:lower:]')"
-          SHORT_SHA="${GITHUB_SHA::12}"
+          # The commit checked out above (commit_sha, else GITHUB_SHA).
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="${SOURCE_SHA::12}"
+          echo "sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
 
           case "$K8S_REGISTRY_KIND" in
               github)
@@ -278,7 +341,7 @@ jobs:
           # auto-link parser can see.
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.image.outputs.sha }}
             org.opencontainers.image.title=${{ github.repository }}
           # DATA_REPOSITORY is a URL — fine to ship as a build-arg
           # (it ends up in the resulting image as an env var anyway
@@ -288,7 +351,7 @@ jobs:
           build-args: |
             DATA_REPOSITORY=https://github.com/${{ github.repository_owner }}/${{ secrets.DATA_REPOSITORY }}
             GITHUB_REPOSITORY=${{ github.repository }}
-            GITHUB_SHA=${{ github.sha }}
+            GITHUB_SHA=${{ steps.image.outputs.sha }}
             VERDACCIO_REGISTRY=${{ vars.VERDACCIO_REGISTRY }}
           secrets: |
             gh_token=${{ secrets.GH_TOKEN }}
@@ -311,12 +374,20 @@ jobs:
       - name: Configure kubectl
         env:
           KUBECONFIG_YAML: ${{ secrets.K8S_TOKEN }}
+          # The context the user picked in the platform (optional);
+          # unset = the kubeconfig's current-context.
+          KUBE_CONTEXT: ${{ secrets.K8S_KUBE_CONTEXT }}
         run: |
           set -euo pipefail
-          KCFG="$(mktemp -d)/config"
+          # Under RUNNER_TEMP, which the runner empties after every job (a
+          # reused self-hosted runner keeps /tmp).
+          KCFG="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kube.XXXXXX")/config"
           printf '%s' "$KUBECONFIG_YAML" > "$KCFG"
           chmod 600 "$KCFG"
           echo "KUBECONFIG=$KCFG" >> "$GITHUB_ENV"
+          if [[ -n "${KUBE_CONTEXT:-}" ]]; then
+            KUBECONFIG="$KCFG" kubectl config use-context -- "$KUBE_CONTEXT"
+          fi
           kubectl version --client=true
 
       - name: Ensure namespace
@@ -335,14 +406,64 @@ jobs:
           WORK_SLUG: ${{ github.event.repository.name }}
           REGISTRY_HOST: ${{ steps.image.outputs.registry_host }}
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_READ_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+          # Password priority:
+          # 1. REGISTRY_PASSWORD: explicit, for Docker Hub / generic registries
+          #    (or a classic `read:packages` PAT for GHCR).
+          # 2. REGISTRY_GHCR_READ_TOKEN: a `read:packages` token Ever Works
+          #    pushes for private GHCR images when no classic PAT is in
+          #    REGISTRY_PASSWORD (the workflow's own GITHUB_TOKEN cannot be
+          #    used by the cluster after the run). Secret names may not
+          #    start with `GITHUB_`, hence the `REGISTRY_` prefix.
+          # 3. GITHUB_TOKEN: last resort, valid for this rollout only.
+          # On a site Ever Works deploys, it writes or deletes REGISTRY_SERVER,
+          # REGISTRY_USERNAME, REGISTRY_PASSWORD and REGISTRY_GHCR_READ_TOKEN
+          # by the registry kind, so a value set by hand does not last.
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD || secrets.REGISTRY_GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+          # For the fine-grained check below: whether 2. was picked, and 3.
+          READ_TOKEN_PICKED: ${{ !secrets.REGISTRY_PASSWORD && secrets.REGISTRY_GHCR_READ_TOKEN != '' }}
+          JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          kubectl create secret docker-registry "${WORK_SLUG}-pull" \
-              --docker-server="$REGISTRY_HOST" \
-              --docker-username="$REGISTRY_USERNAME" \
-              --docker-password="$REGISTRY_PASSWORD" \
+          set -euo pipefail
+          # GHCR refuses fine-grained PATs (`github_pat_...`): a pull secret
+          # holding one fails every pull, while the job token at least
+          # serves this rollout. Skip it (the message names no value).
+          if [[ "$READ_TOKEN_PICKED" == "true" && "$REGISTRY_PASSWORD" == github_pat_* ]]; then
+              echo "::warning::REGISTRY_GHCR_READ_TOKEN is a fine-grained token, which GHCR does not accept: the image-pull secret gets the workflow's own token, which expires after this run. Use a classic token with read:packages."
+              REGISTRY_PASSWORD="$JOB_TOKEN"
+          fi
+          # The credential never goes on a command line: any process on a
+          # shared runner can read another's arguments (/proc/<pid>/cmdline).
+          # jq reads the values from its environment and writes the same
+          # .dockerconfigjson `kubectl create secret docker-registry` builds
+          # into a private directory under RUNNER_TEMP, removed when the step
+          # ends. Like `docker-registry`, refuse an empty server, user or
+          # password.
+          for v in REGISTRY_HOST REGISTRY_USERNAME REGISTRY_PASSWORD; do
+              [[ -n "${!v}" ]] || { echo "::error::$v is empty: no image-pull secret"; exit 1; }
+          done
+          export REGISTRY_PASSWORD
+          umask 077
+          CFG_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pull.XXXXXX")"
+          trap 'rm -rf -- "$CFG_DIR"' EXIT
+          jq -n -c -j '{auths: {(env.REGISTRY_HOST): {username: env.REGISTRY_USERNAME,
+              password: env.REGISTRY_PASSWORD,
+              auth: ("\(env.REGISTRY_USERNAME):\(env.REGISTRY_PASSWORD)" | @base64)}}}' \
+              > "$CFG_DIR/config.json"
+          # --server-side: a client-side apply would also copy the whole
+          # object, credential included, into the
+          # `kubectl.kubernetes.io/last-applied-configuration` annotation.
+          kubectl create secret generic "${WORK_SLUG}-pull" \
+              --type=kubernetes.io/dockerconfigjson \
+              --from-file=.dockerconfigjson="$CFG_DIR/config.json" \
               -n "$NAMESPACE" \
-              --dry-run=client -o yaml | kubectl apply -f -
+              --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
+          # A Secret an earlier client-side apply made keeps that annotation,
+          # and server-side apply by kubectl keeps it up to date while it
+          # exists: remove it (once gone, it is not written again; removing
+          # an absent annotation succeeds).
+          kubectl annotate secret "${WORK_SLUG}-pull" -n "$NAMESPACE" \
+              kubectl.kubernetes.io/last-applied-configuration- >/dev/null \
+              || echo "::warning::Could not remove the last-applied-configuration annotation of ${WORK_SLUG}-pull"
 
       - name: Render and apply manifests
         env:
