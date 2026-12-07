@@ -6,6 +6,7 @@ import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { everWorksIntegration } from '@ever-works/astro-integration';
 import { getPluginRunner, getContent } from './src/lib/content';
+import { resolveBuildConcurrency } from './scripts/build-concurrency';
 
 /**
  * Astro Configuration
@@ -60,6 +61,9 @@ export default defineConfig({
 	// for prerendered pages automatically.
 	// Set ENABLE_ISR=false to skip the Vercel adapter entirely (pure static).
 	output: 'static',
+
+	// Pages rendered at once: BUILD_CONCURRENCY, else the CPU count capped at 4 (see scripts/build-concurrency.ts).
+	build: { concurrency: resolveBuildConcurrency(process.env['BUILD_CONCURRENCY']) },
 
 	// Vercel adapter enables ISR for prerendered pages
 	...(isISR ? { adapter: vercel() } : {}),
