@@ -1,0 +1,9 @@
+# Fixture for item relations v1 (invented products). Render it with
+# CONTENT_PATH=../../packages/plugin-item-relations/fixtures/content from apps/web.
+company_name: "Flowworks Directory"
+item_name: "Tool"
+items_name: "Tools"
+copyright_year: 2026
+settings:
+  categories_enabled: true
+  tags_enabled: true

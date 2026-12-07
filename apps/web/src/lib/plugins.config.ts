@@ -20,6 +20,7 @@ import { sortPlugin } from '@ever-works/plugin-sort';
 import { sitemapPlugin } from '@ever-works/plugin-sitemap';
 import { rssPlugin } from '@ever-works/plugin-rss';
 import { relatedItemsPlugin } from '@ever-works/plugin-related-items';
+import { itemRelationsPlugin } from '@ever-works/plugin-item-relations';
 
 /**
  * Active plugins for this site.
@@ -52,4 +53,8 @@ export const plugins = definePlugins([
     // "Alternatives to …" on item pages + `related` in the Data API / MCP get_item.
     // minScore 0.5 drops candidates whose only link is the featured boost.
     relatedItemsPlugin({ maxItems: 6, minScore: 0.5 }),
+
+    // Declared relations from the data (`relations:` in an item's YAML): item page panel, /alternatives pages and
+    // `relations` in /items.json. Does nothing for a data repository without relations.
+    itemRelationsPlugin(),
 ]);

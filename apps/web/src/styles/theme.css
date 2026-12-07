@@ -41,7 +41,11 @@
  *                     [data-component="theme-toggle"], [data-component="mobile-menu"],
  *                     [data-part="search-trigger"], [data-part="submit"]
  * Item page:          [data-component="item-detail"], [data-component="similar-items"],
- *                     [data-component="share-links"], [data-part="gallery"|"info"|"sticky-cta"]
+ *                     [data-component="share-links"], [data-part="gallery"|"info"|"sticky-cta"],
+ *                     [data-component="item-relations"] with [data-part="group"|"link"|"name"|
+ *                     "external"|"all-alternatives"]
+ * Alternatives:       [data-component="alternatives-index"], [data-component="alternatives-page"]
+ *                     with [data-part="target-links"|"alternatives"], [data-part="note"] on cards
  * Other:              [data-component="category-cards"], [data-component="submit-form"],
  *                     [data-component="submit-cta"], [data-component="featured-section"],
  *                     [data-component="back-to-top"], [data-component="legal-page"]

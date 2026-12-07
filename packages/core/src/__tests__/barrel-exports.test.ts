@@ -40,6 +40,13 @@ describe('@ever-works/core barrel exports', () => {
         expect(core.loadPage).toBeTypeOf('function');
     });
 
+    // Item relations
+    it('exports the item relation parsers', () => {
+        expect(core.normalizeRelationType).toBeTypeOf('function');
+        expect(core.parseItemRelation).toBeTypeOf('function');
+        expect(core.parseItemRelations).toBeTypeOf('function');
+    });
+
     // Content reader
     it('exports loadContent', () => {
         expect(core.loadContent).toBeTypeOf('function');
@@ -78,6 +85,7 @@ describe('@ever-works/core barrel exports', () => {
             'resolveSiteSettings', 'resolveLayout', 'resolvePagination', 'resolveTheme',
             'resolveView', 'resolveSort', 'resolveNavLink',
             'loadMarkdownBlocks', 'firstMarkdownParagraph', 'MARKDOWN_BLOCK_PATHS',
+            'normalizeRelationType', 'parseItemRelation', 'parseItemRelations',
         ];
         const actualExports = Object.keys(core);
         for (const key of actualExports) {

@@ -600,7 +600,7 @@ These are internal to the `@ever-works/ui` package — imported via relative pat
 
 ## Available Plugins (packages/plugin-*)
 
-All 10 plugins are available as packages. The **web template** (`apps/web`) registers 7 by default; the **sample apps** register all 10. To enable an opt-in plugin, import it in your `plugins.config.ts` and add it to the `definePlugins([])` array.
+All 11 plugins are available as packages. The **web template** (`apps/web`) registers 9 by default; the **sample apps** register 10, every plugin but item relations. To enable an opt-in plugin, import it in your `plugins.config.ts` and add it to the `definePlugins([])` array.
 
 | Plugin | Purpose | Default |
 |--------|---------|---------|
@@ -614,3 +614,4 @@ All 10 plugins are available as packages. The **web template** (`apps/web`) regi
 | `plugin-breadcrumbs` | Auto-generate breadcrumb trails for all page types | Opt-in |
 | `plugin-analytics` | Privacy-friendly analytics (Plausible, Umami, Fathom, GA4, custom) | Opt-in |
 | `plugin-related-items` | Compute related items based on shared tags/categories | Opt-in |
+| `plugin-item-relations` | Declared item relations: item page panel, `/alternatives` pages, `relations` in `/items.json` | Yes |

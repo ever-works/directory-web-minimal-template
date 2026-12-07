@@ -17,6 +17,7 @@
 // Types
 export type {
     ItemData,
+    ItemRelation,
     CategoryData,
     CategoryWithCount,
     TagData,
@@ -65,6 +66,9 @@ export { loadCollections } from './loaders/collection-loader';
 export { loadItems, loadItem } from './loaders/item-loader';
 export { loadComparisons, loadComparison } from './loaders/comparison-loader';
 export { loadPages, loadPage } from './loaders/page-loader';
+
+// Item relations (parsing; resolution lives in @ever-works/plugin-item-relations)
+export { normalizeRelationType, parseItemRelation, parseItemRelations } from './relations';
 
 // Content reader
 export { loadContent } from './content-reader';

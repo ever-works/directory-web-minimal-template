@@ -58,3 +58,6 @@ export {
 export type { McpHandlerOptions } from './mcp';
 
 export { buildApiCatalog, buildMcpServerCard, buildOpenApiDocument } from './discovery';
+
+export { buildLlmsItemSections, llmsShortDescription } from './llms';
+export type { LlmsItemSectionsOptions } from './llms';
