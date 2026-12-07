@@ -3,6 +3,20 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-07: Item relations review fixes
+
+Found while reviewing the item relations change below (PR #94):
+
+- **A long outside name no longer breaks the build.** An alternatives page is the folder `alternatives/<slug>/`, and
+  a file name holds at most 255 bytes, so a name whose slug passed that limit failed the static build. Relation texts
+  (`type`, `item`, `name`) longer than 200 characters are now ignored and a target slug longer than 251 characters
+  gets no page (the relation still shows on the item page as text), the limits the full template uses. `item` and
+  `name` also have their whitespace runs collapsed, as there.
+- **Relation types:** a type with a character outside `a-z`, `0-9` and `_` is skipped, as in the full template, so
+  `/items.json` gives the same relations for the same data in both templates.
+- **Headings:** an item name with `$&`, `$'` or `$$` is put into "Alternatives to {name}" and the other incoming
+  headings as written (it was read as a replacement pattern).
+
 ## 2026-12-07: Item relations, alternatives pages and open-data links
 
 An item's YAML can now declare how it relates to other products (`relations:`, item relations v1, shared with the

@@ -49,6 +49,8 @@ Rules a reader applies, in this order:
 
 1. `relations` missing, `null`, not a list, or empty: the item renders exactly as before.
 2. An entry that is not a mapping, has no `type`, or has neither `item` nor `name`: skipped, never an error.
+   `item` and `name` are trimmed and every run of whitespace becomes one space; a value longer than 200 characters
+   is ignored (not cut), as in the full template, so its entry is skipped when no other target remains.
 3. Unknown keys inside an entry are ignored (room for later fields such as `note`).
 4. `item` set and it names a public item (approved; the minimal template has no deleted state): the relation points
    at that item, and the entry keeps only `{type, item}`. `item` set but unknown (or not public) and `name` also set:
@@ -61,8 +63,9 @@ Rules a reader applies, in this order:
 ### Type normalization
 
 `type` is trimmed, lowercased, every run of spaces, hyphens and underscores becomes one `_`, and leading or trailing
-`_` are removed. `Open Source Alternative To` → `open_source_alternative_to`. A `type` that is empty after this, or
-not a string, skips the entry.
+`_` are removed. `Open Source Alternative To` → `open_source_alternative_to`. A `type` that is empty after this, has
+a character outside `a-z`, `0-9` and `_` (`uses (sometimes)`, `built/on`), is longer than 200 characters, or is not a
+string, skips the entry (the full template drops these types too).
 
 ### Target slug
 
@@ -74,7 +77,9 @@ turned into one `-`, `-` trimmed at both ends (`Acme Teams` → `acme-teams`, `R
 When an outside name's slug equals an item's slug, the outside name and the item are the same target: the item page
 links to that item, the relation counts as incoming on that item's page, and it feeds that item's alternatives page.
 The JSON output still shows the entry as written (`name` / `url`). A name that slugifies to an empty string gets no
-alternatives page; the relation still shows on the item page, as plain text.
+alternatives page; the relation still shows on the item page, as plain text. So does a name whose slug is longer than
+251 characters (NFKD can lengthen a name: `ﬃ` is `ffi`): the page would be the folder `alternatives/<slug>/`, and a
+file name holds at most 255 bytes, so a longer slug would fail the build. The full template uses the same limit.
 
 ## Relation types v1
 

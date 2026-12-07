@@ -1,6 +1,7 @@
 /**
  * RSS 2.0 feed at /feed.xml (`.specify/features/open-data-feeds.md`): the same entries as /rss.xml, under the address
- * feed readers try first. /rss.xml stays as it is; only the feed's self link differs between the two files.
+ * feed readers try first. /rss.xml stays as it is. The two differ in the self link and in the base of the links:
+ * this feed uses the site URL the pages use (SITE_URL, then app_url), /rss.xml uses app_url.
  */
 
 import type { APIRoute } from 'astro';

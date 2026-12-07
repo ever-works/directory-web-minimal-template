@@ -46,7 +46,7 @@
  *                     "external"|"all-alternatives"]
  * Alternatives:       [data-component="alternatives-index"], [data-component="alternatives-page"]
  *                     with [data-part="target-links"|"alternatives"], [data-part="note"] on cards
- * Other:             [data-component="category-cards"], [data-component="submit-form"],
+ * Other:              [data-component="category-cards"], [data-component="submit-form"],
  *                     [data-component="submit-cta"], [data-component="featured-section"],
  *                     [data-component="back-to-top"], [data-component="legal-page"]
  * Visitor prefs:      html[data-layout="classic|grid"], html[data-view="grid|list|compact"],
