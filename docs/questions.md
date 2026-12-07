@@ -2058,3 +2058,32 @@ Domains (99 directories plus the directory hub), and the next directory deploy f
 4. **One Worker per hostname** — **[DEFAULT] kept** (1,000 routes per zone is the next ceiling). Past that,
    Cloudflare points to Workers for Platforms (one dispatch Worker, per-site user Workers), which would be a
    platform change rather than a template one.
+
+## Q32: Item relations and open-data links, decisions (2026-12-07)
+
+Context: `.specify/features/item-relations.md` (data contract item relations v1, shared with the full template) and
+`.specify/features/open-data-feeds.md`.
+
+1. **Where relations are resolved**: **[DEFAULT] parsing in `@ever-works/core` (one item at a time, in the loader),
+   resolution against the other items and every view in `@ever-works/plugin-item-relations`**. The plugin writes the
+   resolved list back to `item.relations`; the page helpers resolve again on their own, so the pages stay correct if
+   a site drops the plugin. Alternative: resolve in the core content reader (one less package, but core grows a
+   feature).
+2. **Two "Alternatives to {name}" headings**: the item page already has a similar-items section titled
+   "Alternatives to {name}" (tags and category). **[DEFAULT] when the relations panel shows the incoming
+   "Alternatives to {name}" group, the similar-items section is titled "Similar to {name}"**; its content does not
+   change, and pages without that group keep the old title. Alternatives: show the declared alternatives as cards in
+   that section (changes what the section lists), or keep both headings (two identical headings on one page).
+3. **Unknown relation types on the target's page**: **[DEFAULT] shown under "Related" on both items**, because an
+   unknown type has no known direction. Alternative: only on the item that declares it.
+4. **Open-source mark on `/alternatives/<target>`**: **[DEFAULT] only for an item that declared
+   `open_source_alternative_to` toward that target**. An item listed because the target itself declared the relation
+   is not marked. Alternative: mark every item that declares `open_source_alternative_to` anywhere (the contract asks
+   writers to use that type only for open-source items).
+5. **Footer link to `/alternatives`**: **[DEFAULT] in the "Explore" column, only when the page exists**. No header
+   navigation entry. Alternative: a header entry like Categories and Tags.
+6. **Footer "RSS feed" link**: **[DEFAULT] now points at `/feed.xml`** (same entries as `/rss.xml`, which stays
+   advertised in `<head>` and `llms.txt`). Alternative: two footer links, one per address.
+7. **Items in `llms.txt`**: **[DEFAULT] every item, one line each, first sentence capped at 120 characters**, grouped
+   by primary category. About 1 MB for 5,000 items. Alternatives: cap the number of items per category and point to
+   `/llms-full.txt` for the rest, or drop descriptions past a size budget.
