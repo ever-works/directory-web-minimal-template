@@ -10,11 +10,21 @@
 import type { ItemRelation } from './types/index.js';
 
 /**
+ * Longest `type`, `item` or `name` read (the full template uses the same limit). A longer value is a data error: it is
+ * ignored, not cut, so its entry is skipped when no other target remains.
+ */
+const RELATION_TEXT_MAX_LENGTH = 200;
+
+/** A normalized type is a word or a snake_case phrase. */
+const RELATION_TYPE_PATTERN = /^[a-z0-9_]+$/;
+
+/**
  * Normalize a relation `type`: trimmed, lowercased, every run of spaces, hyphens and underscores turned into one `_`,
  * leading and trailing `_` removed. `"Open Source Alternative-To"` → `"open_source_alternative_to"`.
  *
  * @param value - The raw `type` value from YAML
- * @returns The normalized type, or `null` when the value is not a string or is empty after normalization
+ * @returns The normalized type, or `null` when the value is not a string, is empty after normalization, has a
+ *   character outside `a-z`, `0-9` and `_`, or is longer than 200 characters
  */
 export function normalizeRelationType(value: unknown): string | null {
     if (typeof value !== 'string') {
@@ -25,31 +35,42 @@ export function normalizeRelationType(value: unknown): string | null {
         .toLowerCase()
         .replace(/[\s_-]+/g, '_')
         .replace(/^_+|_+$/g, '');
-    if (normalized === '') {
+    if (normalized === '' || normalized.length > RELATION_TEXT_MAX_LENGTH) {
+        return null;
+    }
+    if (!RELATION_TYPE_PATTERN.test(normalized)) {
         return null;
     }
     return normalized;
 }
 
-/** A trimmed, non-empty string from a YAML scalar (strings and finite numbers), else `null`. */
+/**
+ * A YAML scalar (string or finite number) as one line of text: runs of whitespace collapsed to one space, trimmed.
+ * `null` when it is empty or longer than {@link RELATION_TEXT_MAX_LENGTH}.
+ */
 function scalarText(value: unknown): string | null {
+    let text: string;
     if (typeof value === 'number' && Number.isFinite(value)) {
-        return String(value);
-    }
-    if (typeof value !== 'string') {
+        text = String(value);
+    } else if (typeof value === 'string') {
+        text = value;
+    } else {
         return null;
     }
-    const trimmed = value.trim();
-    if (trimmed === '') {
+    const collapsed = text.replace(/\s+/g, ' ').trim();
+    if (collapsed === '' || collapsed.length > RELATION_TEXT_MAX_LENGTH) {
         return null;
     }
-    return trimmed;
+    return collapsed;
 }
 
 /** The trimmed URL when it parses as an `http:` or `https:` URL, else `null`. */
 function httpUrl(value: unknown): string | null {
-    const text = scalarText(value);
-    if (text === null) {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const text = value.trim();
+    if (text === '') {
         return null;
     }
     try {

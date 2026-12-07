@@ -18,6 +18,19 @@ describe('normalizeRelationType', () => {
         expect(normalizeRelationType('Inspired By')).toBe('inspired_by');
     });
 
+    it('refuses a type with a character outside a-z, 0-9 and _ (same rule as the full template)', () => {
+        expect(normalizeRelationType('uses (sometimes)')).toBeNull();
+        expect(normalizeRelationType('built/on')).toBeNull();
+        expect(normalizeRelationType('alternative_à')).toBeNull();
+        expect(normalizeRelationType('<b>related</b>')).toBeNull();
+        expect(normalizeRelationType('Version 2 Of')).toBe('version_2_of');
+    });
+
+    it('refuses a type longer than 200 characters', () => {
+        expect(normalizeRelationType('a'.repeat(200))).toBe('a'.repeat(200));
+        expect(normalizeRelationType('a'.repeat(201))).toBeNull();
+    });
+
     it('refuses empty and non-string types', () => {
         expect(normalizeRelationType('')).toBeNull();
         expect(normalizeRelationType(' - _ ')).toBeNull();
@@ -76,6 +89,32 @@ describe('parseItemRelation', () => {
             type: 'replaces',
             item: 'oldbox'
         });
+    });
+
+    it('collapses runs of whitespace in item and name', () => {
+        expect(parseItemRelation({ type: 'built_on', name: '  Relaybox \n\t Cloud  ' })).toEqual({
+            type: 'built_on',
+            name: 'Relaybox Cloud'
+        });
+    });
+
+    it('ignores an item or name longer than 200 characters instead of cutting it', () => {
+        const longName = 'Relaybox '.repeat(30);
+        expect(parseItemRelation({ type: 'built_on', name: 'R'.repeat(200) })).toEqual({ type: 'built_on', name: 'R'.repeat(200) });
+        expect(parseItemRelation({ type: 'alternative_to', name: longName, url: 'https://relaybox.example.com' })).toBeNull();
+        expect(parseItemRelation({ type: 'alternative_to', item: 'taskwire', name: longName })).toEqual({
+            type: 'alternative_to',
+            item: 'taskwire'
+        });
+        expect(parseItemRelation({ type: 'alternative_to', item: 'x'.repeat(201), name: 'Taskwire' })).toEqual({
+            type: 'alternative_to',
+            name: 'Taskwire'
+        });
+    });
+
+    it('keeps a long http(s) url (only names and slugs have a length limit)', () => {
+        const url = `https://relaybox.example.com/${'docs/'.repeat(60)}`;
+        expect(parseItemRelation({ type: 'built_on', name: 'Relaybox', url })).toEqual({ type: 'built_on', name: 'Relaybox', url });
     });
 
     it('reads a numeric name as text', () => {
