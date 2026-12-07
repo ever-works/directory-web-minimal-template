@@ -1,14 +1,18 @@
 /**
  * Cloudflare Worker entry for static deploys (`.github/workflows/deploy_cloudflare.yaml`).
  *
- * The Worker is configured with `assets.run_worker_first: ["/mcp", "/mcp/*"]`, so it only runs for the MCP
- * endpoint: every other request is served straight from Workers Static Assets (no Worker invocation, no cost).
+ * The Worker is configured with `assets.run_worker_first: ["/mcp", "/mcp/*", "/a2a", "/.well-known/search"]`, so it
+ * only runs for the agent endpoints — MCP (`/mcp`), the A2A agent (`/a2a`) and the agent search
+ * (`/.well-known/search`): every other request is served straight from Workers Static Assets (no Worker invocation,
+ * no cost).
  *
- * The MCP dataset is read from the site's own static read API through the `ASSETS` binding
+ * The agent dataset is read from the site's own static read API through the `ASSETS` binding
  * (`/data/directory.json`, `/data/items.json`, `/data/categories.json`, `/data/tags.json`; item details on demand
  * from `/data/items/<slug>.json`) and cached per isolate for a few minutes. See `.specify/features/agent-access.md`.
  */
 
+import { handleA2aRequest } from '@ever-works/agent-api/a2a';
+import { handleAgentSearchRequest } from '@ever-works/agent-api/agent-search';
 import { handleMcpRequest } from '@ever-works/agent-api/mcp';
 import type {
     AgentDataset,
@@ -79,8 +83,15 @@ function dataset(env: WorkerEnv, origin: string): Promise<AgentDataset> {
 export default {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(request.url);
+        const loadDataset = () => dataset(env, url.origin);
         if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
-            return handleMcpRequest(request, { loadDataset: () => dataset(env, url.origin) });
+            return handleMcpRequest(request, { loadDataset });
+        }
+        if (url.pathname === '/a2a' || url.pathname === '/a2a/') {
+            return handleA2aRequest(request, { loadDataset });
+        }
+        if (url.pathname === '/.well-known/search') {
+            return handleAgentSearchRequest(request, { loadDataset });
         }
         return env.ASSETS.fetch(request);
     }
