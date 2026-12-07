@@ -811,3 +811,62 @@ priority: 5
         });
     });
 });
+
+describe('item-loader relations', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('parses relations: normalized type, http(s) url only, unusable entries skipped', async () => {
+        const yaml = `
+name: Flowpilot
+status: approved
+relations:
+  - type: Open Source Alternative To
+    name: Relaybox Cloud
+    url: https://relaybox.example.com
+    note: ignored
+  - type: alternative-to
+    item: taskwire
+  - type: built_on
+    name: Quarkline
+    url: "javascript:alert(1)"
+  - "not a mapping"
+  - type: integrates_with
+  - item: acme-chat
+`;
+        const adapter = createMockAdapter({
+            readFile: vi.fn().mockResolvedValue(yaml),
+        });
+
+        const item = await loadItem(adapter, 'flowpilot');
+
+        expect(item!.relations).toEqual([
+            { type: 'open_source_alternative_to', name: 'Relaybox Cloud', url: 'https://relaybox.example.com' },
+            { type: 'alternative_to', item: 'taskwire' },
+            { type: 'built_on', name: 'Quarkline' }
+        ]);
+    });
+
+    it('leaves no relations key when the YAML has none', async () => {
+        const adapter = createMockAdapter({
+            readFile: vi.fn().mockResolvedValue(approvedItemYaml),
+        });
+
+        const item = await loadItem(adapter, 'approved-tool');
+
+        expect(item).not.toHaveProperty('relations');
+    });
+
+    it('leaves no relations key when relations is null, not a list or has no usable entry', async () => {
+        for (const value of ['null', '"alternative_to: relaybox"', '[]', '\n  - type: alternative_to\n  - "oops"']) {
+            const adapter = createMockAdapter({
+                readFile: vi.fn().mockResolvedValue(`name: Flowpilot\nstatus: approved\nrelations: ${value}\n`),
+            });
+
+            const item = await loadItem(adapter, 'flowpilot');
+
+            expect(item).not.toHaveProperty('relations');
+        }
+    });
+});
