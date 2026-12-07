@@ -2058,3 +2058,15 @@ Domains (99 directories plus the directory hub), and the next directory deploy f
 4. **One Worker per hostname** — **[DEFAULT] kept** (1,000 routes per zone is the next ceiling). Past that,
    Cloudflare points to Workers for Platforms (one dispatch Worker, per-site user Workers), which would be a
    platform change rather than a template one.
+
+## Q32: Pages rendered at once during `astro build` (2026-12-07)
+
+Context: `.specify/features/cloudflare-deploy.md` § Build time. Astro renders one page at a time unless
+`build.concurrency` is set. A directory with several thousand items spends most of its build there, and the
+Cloudflare deploy job stops after 30 minutes. The deploy workflows cannot pass a new variable to the build.
+
+1. **Default** — **[DEFAULT] the CPU count, at most 4**, for every directory built from the template. The pages are
+   the same; only the build time changes. Alternative: keep one page at a time and let each directory opt in with
+   `BUILD_CONCURRENCY` (no directory deployed by the current workflows could opt in).
+2. **Override** — **[DEFAULT] `BUILD_CONCURRENCY`**, a positive whole number; `1` gives Astro's own behaviour.
+   Any other value is ignored with a warning.

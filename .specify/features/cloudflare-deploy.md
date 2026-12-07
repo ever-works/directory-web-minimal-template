@@ -70,6 +70,31 @@ The `CLOUDFLARE_TOKEN` secret already needs Workers Scripts edit plus Workers Ro
 custom domains. The route fallback uses the same permissions: zone read (implied), DNS read/edit, Workers Routes
 edit. If `has-route` cannot read the zone, it answers "no" and the custom domain is tried first.
 
+### Build time
+
+The deploy job runs install, build, upload and checks with `timeout-minutes: 30`, and passes the build only
+`SITE_URL`, `DEPLOY_TARGET`, `GITHUB_TOKEN` and `MCP_ENABLED`. Rendering pages is most of a large directory's build,
+and Astro renders one page at a time unless `build.concurrency` is set.
+
+- `apps/web/astro.config.ts` sets `build.concurrency` from `resolveBuildConcurrency()`
+  (`apps/web/scripts/build-concurrency.ts`): a positive whole `BUILD_CONCURRENCY` wins; otherwise the CPU count
+  (`os.availableParallelism()`), at most 4. Any other value is ignored with a warning. Decision: `docs/questions.md`
+  Q32.
+- The output does not depend on it: the content cache shares one load between concurrent renders, and
+  `@astrojs/sitemap` sorts its URLs, so the order pages finish in does not reach any file.
+
+Measured on an 8-CPU Windows machine with `ENABLE_ISR=false`, `DEPLOY_TARGET=cloudflare` and
+`--max-old-space-size=4096`, 7,250 items (7,824 pages, 30,833 files):
+
+| Pages at once | Total   | Rendering pages | Peak heap |
+| ------------- | ------- | --------------- | --------- |
+| 1             | 1,192 s | 888 s           | 1,063 MB  |
+| 4 (default)   | 724 s   | 331 s           | 1,076 MB  |
+
+30,831 files are byte-identical; `items.json` and `llms-full.txt` differ only in their generation time. A
+12-item directory (49 pages, 192 files) builds the same files in about 40 s either way. With the default, 11,143
+items (11,878 pages, 46,854 files) build in 827 s with a peak heap of 1,844 MB.
+
 ## Not in scope
 
 - Moving existing custom-domain hostnames to routes. They keep working and stay where they are.

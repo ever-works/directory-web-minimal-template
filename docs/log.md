@@ -3,6 +3,21 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-07 — Static pages rendered in parallel during the build
+
+Astro renders one page at a time unless `build.concurrency` is set, and a directory with several thousand items
+spent most of its build there: 7,250 items took 1,192 s on an 8-CPU machine, close to half of the Cloudflare deploy
+job's 30 minutes before install and upload.
+
+- **`apps/web/astro.config.ts`:** `build.concurrency` comes from `BUILD_CONCURRENCY` when it is a positive whole
+  number, otherwise from the CPU count, at most 4 (`apps/web/scripts/build-concurrency.ts`). The deploy workflows
+  pass no new variable, so every directory gets the default; `BUILD_CONCURRENCY=1` restores one page at a time.
+- **Result:** the same 7,250 items build in 724 s (rendering 888 s → 331 s) with the same files, apart from the
+  generation time in `items.json` and `llms-full.txt`; peak heap stays near 1.1 GB.
+- **Tests:** `apps/web/scripts/build-concurrency.test.ts`.
+- **Docs:** `.env.example`, `CLAUDE.md`, the deployment guide ("Build time"), spec `.specify/features/cloudflare-deploy.md`
+  ("Build time") and `docs/questions.md` Q32.
+
 ## 2026-12-07 — Cloudflare route fallback: no DNS record when a proxied wildcard covers the host
 
 The `ever.works` zone is on Cloudflare's Free plan, which allows 200 DNS records, and it holds 181. It now also has a
