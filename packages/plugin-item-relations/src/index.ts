@@ -17,6 +17,7 @@
  * ```
  */
 
+export { createRelationIndex } from './relation-index';
 export { resolveItemRelations, relationTargetKey } from './resolve-relations';
 export { RELATED_SECTION_LABEL, RELATION_TYPES, isAlternativeType, relationTypeDefinition } from './relation-types';
 export { ALTERNATIVES_INDEX_PATH, alternativesPath, itemPath, relationTargetSlug } from './paths';
