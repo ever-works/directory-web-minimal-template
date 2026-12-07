@@ -1,0 +1,7 @@
+name: "Nodeline"
+description: "Command-line runner for scripts and scheduled jobs."
+source_url: "https://nodeline.example.org"
+category: "developer-tools"
+tags: ["open-source"]
+updated_at: "2026-10-12 10:00"
+status: "approved"

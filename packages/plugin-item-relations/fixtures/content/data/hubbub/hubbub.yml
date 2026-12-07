@@ -1,0 +1,14 @@
+name: "Hubbub"
+description: "Open-source team chat you can run next to your other tools."
+source_url: "https://hubbub.example.org"
+category: "team-chat"
+tags: ["open-source", "self-hosted"]
+updated_at: "2026-11-30 16:45"
+status: "approved"
+relations:
+  - type: open_source_alternative_to
+    item: acme-chat
+  - type: competitor_of
+    item: acme-chat
+  - type: integrates_with
+    item: flowpilot

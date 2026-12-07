@@ -13,7 +13,9 @@ import type { ContentData, ItemData, ResolvedSiteSettings } from '@ever-works/co
 import { createTaxonomyIndex, itemCategoryRefs, itemLogo, itemTagRefs } from '@ever-works/agent-api';
 import type { TaxonomyIndex } from '@ever-works/agent-api';
 import type { DirectoryCardData } from '@ever-works/ui/lib/directory-format';
+import { ALTERNATIVES_INDEX_PATH } from '@ever-works/plugin-item-relations';
 import { getContent } from './content';
+import { relationIndexOf } from './relations';
 
 /** A navigation / footer link. */
 export interface SiteLink {
@@ -146,6 +148,11 @@ async function build(content: ContentData): Promise<SiteContext> {
     const showTags = settings.sections.tags && tags.some((t) => t.count > 0);
     const showCollections = settings.sections.collections && collections.length > 0;
     const showComparisons = settings.sections.comparisons && comparisons.length > 0;
+    // `/alternatives` is built only when declared relations give at least one alternatives page.
+    const alternativesLinks: SiteLink[] = [];
+    if (relationIndexOf(content).alternativesTargets.length > 0) {
+        alternativesLinks.push({ label: 'Alternatives', href: ALTERNATIVES_INDEX_PATH });
+    }
 
     const nav: SiteLink[] = [
         { label: 'Home', href: '/' },
@@ -176,6 +183,7 @@ async function build(content: ContentData): Promise<SiteContext> {
                 ...(showTags ? [{ label: 'Tags', href: '/tags' }] : []),
                 ...(showCollections ? [{ label: 'Collections', href: '/collections' }] : []),
                 ...(showComparisons ? [{ label: 'Comparisons', href: '/comparisons' }] : []),
+                ...alternativesLinks,
                 ...(submitHref ? [{ label: `Submit ${config.item_name.toLowerCase()}`, href: submitHref, external: /^https?:/.test(submitHref) }] : []),
                 ...pages.map((page) => ({ label: page.title, href: `/pages/${page.slug}` })),
                 ...settings.nav.footer
@@ -185,10 +193,11 @@ async function build(content: ContentData): Promise<SiteContext> {
             title: 'For developers & AI',
             links: [
                 { label: 'llms.txt', href: '/llms.txt' },
+                { label: 'Open data (JSON)', href: '/items.json' },
                 { label: 'Data API (JSON)', href: '/data/directory.json' },
                 { label: 'OpenAPI', href: '/data/openapi.json' },
                 ...(isMcpEnabled() ? [{ label: 'MCP server', href: '/.well-known/mcp.json' }] : []),
-                { label: 'RSS feed', href: '/rss.xml' },
+                { label: 'RSS feed', href: '/feed.xml' },
                 { label: 'Sitemap', href: '/sitemap-index.xml' },
                 ...(dataRepository ? [{ label: 'Data on GitHub', href: dataRepository.url, external: true }] : []),
                 ...(content.blocks?.footer ? [{ label: 'Legal & license', href: '/legal' }] : [])

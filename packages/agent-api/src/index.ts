@@ -76,3 +76,6 @@ export type {
     AgentSearchMetaInput,
     AgentSearchResult
 } from './agent-search';
+
+export { buildLlmsItemSections, llmsShortDescription } from './llms';
+export type { LlmsItemSectionsOptions } from './llms';

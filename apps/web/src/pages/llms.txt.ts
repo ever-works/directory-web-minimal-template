@@ -7,13 +7,14 @@
  *  - the JSON read API (`/data/*.json`) and its OpenAPI description (`/data/openapi.json`),
  *  - the public Git data repository (agents may clone it),
  *  - per-page Markdown twins, the long-form `/llms-full.txt`, feeds and sitemap,
- *  - the categories (with links and counts) so an agent can jump straight to the relevant listing.
+ *  - the categories (with links and counts) so an agent can jump straight to the relevant listing,
+ *  - every item with its link and a short description, grouped by primary category.
  *
- * See `.specify/features/agent-access.md`.
+ * See `.specify/features/agent-access.md` and `.specify/features/open-data-feeds.md`.
  */
 
 import type { APIRoute } from 'astro';
-import { A2A_SKILL_IDS, MCP_TOOL_NAMES } from '@ever-works/agent-api';
+import { A2A_SKILL_IDS, MCP_TOOL_NAMES, buildLlmsItemSections } from '@ever-works/agent-api';
 import { getSite } from '../lib/site';
 
 export const GET: APIRoute = async () => {
@@ -97,6 +98,8 @@ export const GET: APIRoute = async () => {
         lines.push('');
     }
 
+    lines.push(...buildLlmsItemSections(items, usedCategories, site.taxonomy, { siteUrl: base, itemsName: config.items_name }));
+
     if (topTags.length > 0) {
         lines.push('## Popular tags', '', topTags.map((tag) => `[${tag.name}](${base}/tag/${tag.id}) (${tag.count})`).join(' · '), '');
     }
@@ -110,8 +113,9 @@ export const GET: APIRoute = async () => {
         '## Feeds',
         '',
         `- [Sitemap](${base}/sitemap-index.xml)`,
-        `- [RSS](${base}/rss.xml) · [Atom](${base}/atom.xml) · [JSON Feed](${base}/feed.json)`,
-        `- [Legacy items JSON](${base}/items.json)`,
+        `- [RSS 2.0](${base}/feed.xml)`,
+        `- [RSS, earlier URL](${base}/rss.xml) · [Atom](${base}/atom.xml) · [JSON Feed](${base}/feed.json)`,
+        `- [Open data (JSON)](${base}/items.json)`,
         '',
         '## About',
         '',

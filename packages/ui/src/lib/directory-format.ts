@@ -114,10 +114,31 @@ export interface DirectoryCardData {
     categories: Array<{ id: string; name: string }>;
     tags: Array<{ id: string; name: string }>;
     updated?: string | null;
+    /** Short muted note after the website host, e.g. "Open source" on an alternatives page */
+    note?: string | null;
 }
 
 /** Max tags shown on a card. */
 export const CARD_TAG_LIMIT = 3;
+
+/**
+ * The card's host line: website host, then the optional note. Empty when there is neither. Without a note the markup is
+ * the plain host line; with one, the host shrinks (ellipsis) so the note always stays readable.
+ */
+function cardHostLine(host: string | null, note: string | null | undefined): string {
+    if (!note) {
+        if (!host) {
+            return '';
+        }
+        return `<p data-part="host" class="dw-card-host">${escapeHtml(host)}</p>`;
+    }
+    const noteHtml = `<span data-part="note" class="dw-card-note">${escapeHtml(note)}</span>`;
+    if (!host) {
+        return `<p data-part="host" class="dw-card-host">${noteHtml}</p>`;
+    }
+    const hostHtml = `<span class="dw-card-host-name">${escapeHtml(host)}</span><span aria-hidden="true">·</span>`;
+    return `<p data-part="host" class="dw-card-host dw-card-host-noted">${hostHtml}${noteHtml}</p>`;
+}
 
 /**
  * Render a directory card to an HTML string. Used by the browser after filtering; the Astro `DirectoryCard`
@@ -152,7 +173,7 @@ export function renderDirectoryCard(item: DirectoryCardData, itemPath = (slug: s
         `<span data-part="icon" class="dw-logo" data-initial="${escapeHtml(initialOf(item.name))}">${img}</span>` +
         `<div class="dw-card-heading">` +
         `<h3 data-part="title" class="dw-card-title"><a href="${escapeHtml(itemPath(item.slug))}" data-part="name" class="dw-card-link">${escapeHtml(item.name)}</a></h3>` +
-        (host ? `<p data-part="host" class="dw-card-host">${escapeHtml(host)}</p>` : '') +
+        cardHostLine(host, item.note) +
         `</div>` +
         (item.featured ? `<span data-part="featured-badge" class="dw-badge-featured">Featured</span>` : '') +
         `</div>` +
