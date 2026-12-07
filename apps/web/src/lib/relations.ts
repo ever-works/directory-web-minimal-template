@@ -5,10 +5,11 @@
 
 import { createRelationIndex } from '@ever-works/plugin-item-relations';
 import type { RelationIndex } from '@ever-works/plugin-item-relations';
-import type { ContentData } from '@ever-works/core';
+import type { ContentData, ItemData } from '@ever-works/core';
 
-/** Keyed by the items array: an ISR refresh hands out a new array, so the index is rebuilt with the content. */
+/** Keyed by the items array: an ISR refresh hands out a new array, so these are rebuilt with the content. */
 const indexes = new WeakMap<ContentData['items'], RelationIndex>();
+const itemMaps = new WeakMap<ContentData['items'], Map<string, ItemData>>();
 
 /** The relation index of a content load, built on first use. */
 export function relationIndexOf(content: ContentData): RelationIndex {
@@ -20,3 +21,12 @@ export function relationIndexOf(content: ContentData): RelationIndex {
     return index;
 }
 
+/** Items of a content load by slug, built on first use (alternatives pages look up their cards here). */
+export function itemsBySlug(content: ContentData): Map<string, ItemData> {
+    let map = itemMaps.get(content.items);
+    if (!map) {
+        map = new Map(content.items.map((item) => [item.slug, item]));
+        itemMaps.set(content.items, map);
+    }
+    return map;
+}
