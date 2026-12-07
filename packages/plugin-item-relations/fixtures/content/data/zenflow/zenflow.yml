@@ -1,0 +1,14 @@
+name: "Zenflow"
+description: "Calm, keyboard-first automation builder that keeps every flow in plain text."
+source_url: "https://zenflow.example.com"
+category: "workflow-automation"
+tags: ["saas"]
+updated_at: "2026-11-28 08:15"
+status: "approved"
+relations:
+  - type: alternative_to
+    item: flowpilot
+  - type: competitor_of
+    item: flowpilot
+  - type: replaces
+    name: Legacy Flow

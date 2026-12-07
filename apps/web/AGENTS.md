@@ -25,6 +25,7 @@ A professional customization must be coherent across the full directory surface:
 - Tag index/detail: `src/pages/tags.astro`, `src/pages/tag/[slug].astro`
 - Collection index/detail: `src/pages/collections.astro`, `src/pages/collection/[slug].astro`
 - Comparison index/detail: `src/pages/comparisons.astro`, `src/pages/comparison/[slug].astro`
+- Alternatives index/detail (built only when the data declares relations): `src/pages/alternatives/[...index].astro`, `src/pages/alternatives/[slug].astro`; the relations panel of item pages is `ItemRelations` from `@ever-works/ui`
 - Static content pages: `src/pages/pages/[slug].astro`
 - Not found: `src/pages/404.astro`
 - Submit: `src/pages/submit.astro`; legal: `src/pages/legal.astro`

@@ -3,7 +3,7 @@
  * All public types for the Ever Works minimal directory template.
  */
 
-export type { ItemData } from './item';
+export type { ItemData, ItemRelation } from './item';
 export type { CategoryData, CategoryWithCount } from './category';
 export type { TagData, TagWithCount } from './tag';
 export type { CollectionData } from './collection';
