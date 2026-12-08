@@ -70,6 +70,9 @@ describe('documents', () => {
             generator: 'ever-works-minimal'
         });
         expect(info.endpoints.mcp).toBe('https://crm.ever.works/mcp');
+        expect(info.endpoints.a2a).toBe('https://crm.ever.works/a2a');
+        expect(info.endpoints.agent_card).toBe('https://crm.ever.works/.well-known/agent-card.json');
+        expect(info.endpoints.search).toBe('https://crm.ever.works/.well-known/search?q={query}');
         expect(info.endpoints.item).toBe('https://crm.ever.works/data/items/{slug}.json');
     });
 
@@ -77,6 +80,9 @@ describe('documents', () => {
         const info = buildDirectoryInfo(content(), { siteUrl: SITE });
         expect(info.description).toBe('A curated directory of 3 tools.');
         expect(info.endpoints.mcp).toBeNull();
+        expect(info.endpoints.a2a).toBeNull();
+        expect(info.endpoints.agent_card).toBeNull();
+        expect(info.endpoints.search).toBeNull();
         expect(info.submit_url).toBeNull();
     });
 
@@ -140,13 +146,31 @@ describe('discovery documents', () => {
             '/data/items/{slug}.json',
             '/data/categories.json',
             '/data/tags.json',
-            '/mcp'
+            '/mcp',
+            '/.well-known/search',
+            '/a2a'
         ]);
         expect(doc.servers).toEqual([{ url: 'https://crm.ever.works' }]);
         const noMcp = buildOpenApiDocument(buildDirectoryInfo(content(), { siteUrl: SITE })) as {
             paths: Record<string, unknown>;
         };
         expect(noMcp.paths['/mcp']).toBeUndefined();
+        expect(noMcp.paths['/a2a']).toBeUndefined();
+        expect(noMcp.paths['/.well-known/search']).toBeUndefined();
+    });
+
+    it('states the agent endpoints as they behave (q is cut, not refused; /a2a has a 202; JSON part conditional)', () => {
+        /* eslint-disable @typescript-eslint/no-explicit-any -- the OpenAPI document is read loosely here */
+        const doc = buildOpenApiDocument(info) as { paths: Record<string, any> };
+        const q = doc.paths['/.well-known/search'].get.parameters[0];
+        expect(q.name).toBe('q');
+        expect(q.schema.maxLength).toBeUndefined();
+        expect(q.description).toContain('first 500 characters');
+        const a2a = doc.paths['/a2a'].post;
+        expect(Object.keys(a2a.responses)).toEqual(['200', '202', '400']);
+        expect(a2a.responses['202'].content).toBeUndefined();
+        expect(a2a.description).toContain('unless `configuration.acceptedOutputModes` leaves JSON out');
+        /* eslint-enable @typescript-eslint/no-explicit-any */
     });
 
     it('builds the MCP server card and API catalog', () => {

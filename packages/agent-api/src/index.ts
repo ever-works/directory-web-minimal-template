@@ -5,7 +5,9 @@
  * - builders for the static read API (`/data/*.json`) and the browser search index,
  * - shared search ranking (also used by the site's search dialog and listing filters),
  * - a framework-free MCP (Streamable HTTP) request handler,
- * - discovery documents (OpenAPI 3.1, MCP server card, RFC 9727 API catalog).
+ * - discovery documents (OpenAPI 3.1, MCP server card, RFC 9727 API catalog),
+ * - a framework-free A2A agent (`/a2a`, JSON-RPC) and its Agent Card,
+ * - the agent search (`/.well-known/search`, Markdown) and its `agent:*` meta tags.
  *
  * Sub-path exports keep browser bundles small: `@ever-works/agent-api/search` has no dependencies.
  */
@@ -58,3 +60,22 @@ export {
 export type { McpHandlerOptions } from './mcp';
 
 export { buildApiCatalog, buildMcpServerCard, buildOpenApiDocument } from './discovery';
+
+export { A2A_PROTOCOL_VERSIONS, A2A_SKILL_IDS, buildAgentCard, handleA2aRequest } from './a2a';
+export type { A2aAgentCard, A2aHandlerOptions, A2aSkill } from './a2a';
+
+export {
+    buildAgentSearchMeta,
+    handleAgentSearchRequest,
+    renderAgentSearchMarkdown,
+    runAgentSearch
+} from './agent-search';
+export type {
+    AgentSearchHandlerOptions,
+    AgentSearchMeta,
+    AgentSearchMetaInput,
+    AgentSearchResult
+} from './agent-search';
+
+export { buildLlmsItemSections, llmsShortDescription } from './llms';
+export type { LlmsItemSectionsOptions } from './llms';

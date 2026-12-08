@@ -1,4 +1,26 @@
 /**
+ * One entry of an item's optional `relations` list (data contract item relations v1,
+ * `.specify/features/item-relations.md`).
+ *
+ * After parsing, `type` is normalized (lowercase, `_` separators) and at least one of `item` / `name` is set.
+ * After resolution by `@ever-works/plugin-item-relations`, an entry whose `item` names a public item keeps only
+ * `{ type, item }`, and one whose `item` is unknown falls back to `{ type, name, url? }`.
+ */
+export interface ItemRelation {
+    /** Relation type, e.g. `alternative_to`, `integrates_with`, or a type the template does not know yet */
+    type: string;
+
+    /** Slug of an item of the same directory */
+    item?: string;
+
+    /** Name of a product outside the directory */
+    name?: string;
+
+    /** Website of that outside product (`http:` / `https:` only) */
+    url?: string;
+}
+
+/**
  * Item data type — represents a single directory item.
  * Parsed from `.content/data/<slug>/<slug>.yml`.
  *
@@ -66,6 +88,12 @@ export interface ItemData {
      * Prefer `meta.fieldName` over top-level custom fields for type clarity.
      */
     meta?: Record<string, unknown>;
+
+    /**
+     * Relations to other items of the directory or to outside products. Set only when the item has at least one
+     * usable relation. See {@link ItemRelation}.
+     */
+    relations?: ItemRelation[];
 
     /**
      * Pass-through for any additional fields in the YAML.

@@ -3,7 +3,7 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
-## 2026-12-07 — Static pages rendered in parallel during the build
+## 2026-12-08: Static pages rendered in parallel during the build
 
 Astro renders one page at a time unless `build.concurrency` is set, and a directory with several thousand items
 spent most of its build there: 7,250 items took 1,192 s on an 8-CPU machine, close to half of the Cloudflare deploy
@@ -16,7 +16,79 @@ job's 30 minutes before install and upload.
   generation time in `items.json` and `llms-full.txt`; peak heap stays near 1.1 GB.
 - **Tests:** `apps/web/scripts/build-concurrency.test.ts`.
 - **Docs:** `.env.example`, `CLAUDE.md`, the deployment guide ("Build time"), spec `.specify/features/cloudflare-deploy.md`
-  ("Build time") and `docs/questions.md` Q32.
+  ("Build time") and `docs/questions.md` Q33.
+
+## 2026-12-08: Vercel deploys send the static headers of `_headers`
+
+`apps/web/public/_headers` gives `/data/*`, the Agent Cards, `llms.txt`, `items.json`, the `.md` pages and the
+discovery documents their CORS, cache and content-type headers, and every page its security headers. Cloudflare and
+Netlify read that file; Vercel ignores it, so on Vercel those files went out with no `Access-Control-Allow-Origin`
+and a browser agent on another site could not read them.
+
+- `apps/web/vercel.json` gains a `headers` block with the same rules (`*` written as `(.*)`).
+- `apps/web/scripts/vercel-headers.test.ts` parses `_headers` and requires `vercel.json` to match it rule for rule,
+  so a header added to one file and not the other fails the tests.
+
+## 2026-12-08: A2A agent and agent search review fixes
+
+Review of the A2A change below (PR #91), with the fixes the full template's review applied to the same contract
+(ever-works/directory-web-template#1276, Spec 069 there):
+
+- **`/a2a` envelope:** `"jsonrpc": "2.0"` is required (`-32600` otherwise); a request whose `id` is `null` gets its
+  response (only a message without `id` is a notification, 202); a named `A2A-Version` must match the send method
+  (`message/send` with `1.0` or `SendMessage` with `0.3` → `-32601`; with no version named the method decides); a
+  message that names a `taskId` → TaskNotFound (`-32001`), since the agent keeps no tasks.
+- **Results:** the `get_item` data part is the `ItemDetail` itself, as MCP `get_item` returns it (it was
+  `{ item, json }`; the JSON URL is in the Markdown part). A query with no letter or digit (`q=-`) matched every item
+  under "best match first"; it now gets the no-match answer, on `/.well-known/search` and in A2A. Caller text echoed
+  in the Markdown (query, category, tag, slug) is escaped, so `?q=[x](url)` no longer renders a link.
+- **OpenAPI:** `/a2a` documents the 202 notification answer and a JSON part that depends on `acceptedOutputModes`;
+  `q` loses `maxLength: 500` and says only the first 500 characters are used.
+- **Card hosting:** `apps/web/public/_headers` gives `/.well-known/agent-card.json` and `/.well-known/agent.json` CORS
+  `*` (and the read API's `Cache-Control`) on Cloudflare static deploys, as `/.well-known/mcp.json` has; browser-based
+  A2A clients could not read the card cross-origin.
+- **Tests:** `a2a.test.ts`, `agent-search.test.ts`, `build.test.ts` (new cases for each point above).
+
+## 2026-12-07: Item relations review fixes
+
+Found while reviewing the item relations change below (PR #94):
+
+- **A long outside name no longer breaks the build.** An alternatives page is the folder `alternatives/<slug>/`, and
+  a file name holds at most 255 bytes, so a name whose slug passed that limit failed the static build. Relation texts
+  (`type`, `item`, `name`) longer than 200 characters are now ignored and a target slug longer than 251 characters
+  gets no page (the relation still shows on the item page as text), the limits the full template uses. `item` and
+  `name` also have their whitespace runs collapsed, as there.
+- **Relation types:** a type with a character outside `a-z`, `0-9` and `_` is skipped, as in the full template, so
+  `/items.json` gives the same relations for the same data in both templates.
+- **Headings:** an item name with `$&`, `$'` or `$$` is put into "Alternatives to {name}" and the other incoming
+  headings as written (it was read as a replacement pattern).
+
+## 2026-12-07: Item relations, alternatives pages and open-data links
+
+An item's YAML can now declare how it relates to other products (`relations:`, item relations v1, shared with the
+full template). A data repository without `relations` builds the same pages as before, apart from the new footer and
+`<head>` links below.
+
+- **Relations panel:** item pages show one group per relation type, both directions ("Alternative to" on the item that
+  declares it, "Alternatives to {name}" on the target). Symmetric types (competitors, integrations) merge both sides;
+  a type the template does not know yet shows under "Related". Products outside the directory show by name, with a
+  small external link when the data gives a website. When the panel already has an "Alternatives to {name}" group, the
+  similar-items section below it is titled "Similar to {name}".
+- **Alternatives pages:** `/alternatives/<slug>` lists every item declared as an alternative to a product, both
+  directions, featured first; items declared as open-source alternatives carry an "Open source" note on their card.
+  `/alternatives` lists the products that have alternatives, most first, and the footer links to it. Neither page
+  exists without relations. Both are in the sitemap.
+- **`/items.json`:** items with relations get a `relations` list; other entries keep their shape.
+- **Open data:** `/feed.xml` serves the same RSS entries as `/rss.xml` (which stays) and every page advertises it in
+  `<head>`. The footer's "For developers & AI" column links to `/items.json` ("Open data (JSON)") and its "RSS feed"
+  link now points at `/feed.xml`. `llms.txt` lists every item with its link and first sentence, grouped by primary
+  category, after the categories.
+- **Code:** parsing in `@ever-works/core` (`parseItemRelations`, the item loader), resolution and page data in the new
+  `@ever-works/plugin-item-relations`, the `ItemRelations` component and an optional card note in `@ever-works/ui`,
+  `buildLlmsItemSections` in `@ever-works/agent-api`. A fixture data set with relations lives in
+  `packages/plugin-item-relations/fixtures/content`.
+- **Docs:** specs `.specify/features/item-relations.md` and `.specify/features/open-data-feeds.md`, decisions in
+  `docs/questions.md` Q32.
 
 ## 2026-12-07 — Cloudflare route fallback: no DNS record when a proxied wildcard covers the host
 
@@ -33,6 +105,21 @@ domains.
   wildcard-served host has no marker record.
 - **Tests:** 5 new cases in `apps/web/scripts/cloudflare-route.test.ts`.
 - **Docs:** spec `.specify/features/cloudflare-deploy.md` (DNS record rules) and the workflow header comment.
+
+## 2026-12-06 — A2A agent card and endpoint, agent search
+
+- **Why:** an agent-readiness scan of an Ever Works directory found no A2A Agent Card at `/.well-known/agent-card.json`
+  or `/.well-known/agent.json`, no agent search at `/.well-known/search` and no `<meta name="agent:endpoint">`.
+- **`packages/agent-api`:** `a2a.ts` (`buildAgentCard`, `handleA2aRequest`: stateless A2A JSON-RPC agent, `SendMessage`
+  for 1.0 and `message/send` for 0.3, search / list / get as a Markdown + JSON message) and `agent-search.ts`
+  (`handleAgentSearchRequest`: Markdown search; `buildAgentSearchMeta`: the `agent:*` meta values). `DirectoryInfo`
+  endpoints gain `a2a`, `agent_card`, `search`; OpenAPI documents `/a2a` and `/.well-known/search`; sub-path exports
+  `./a2a` and `./agent-search` for the Worker. Unit tests `a2a.test.ts`, `agent-search.test.ts`.
+- **`apps/web`:** `/a2a` and `/.well-known/search` injected next to `/mcp` in ISR builds (`src/endpoints/`,
+  shared `loadAgentDataset()` in `src/lib/agent.ts`); the Cloudflare Worker answers them too (`run_worker_first`
+  in `deploy_cloudflare.yaml`); `/.well-known/[card].json.ts` emits the card only where `/a2a` is served;
+  `BaseLayout.astro` adds the `agent:*` meta tags and an Agent Card link; `llms.txt` lists both.
+- **Spec:** `.specify/features/agent-access.md` (A2A agent, Agent search). Same contract as Spec 069 of the full template.
 
 ## 2026-11-30 — Vercel token kept off the command line
 

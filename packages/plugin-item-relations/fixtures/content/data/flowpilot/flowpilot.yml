@@ -1,0 +1,59 @@
+name: "Flowpilot"
+description: "Workflow automation you can host yourself. Connect apps with visual flows and run them on your own server."
+source_url: "https://flowpilot.example.org"
+category: "workflow-automation"
+tags: ["open-source", "self-hosted"]
+updated_at: "2026-12-05 09:30"
+status: "approved"
+featured: true
+markdown: |
+  Flowpilot turns repetitive work into visual flows. Each flow starts from a trigger, runs a few steps and can branch
+  on the result.
+
+  ## Hosting
+
+  It runs as one container with a small database, so a team can keep its data on its own server.
+relations:
+  - type: open_source_alternative_to
+    name: Relaybox Cloud
+    url: https://relaybox.example.com
+  - type: alternative_to
+    item: taskwire
+  - type: integrates_with
+    item: acme-chat
+  - type: Integrates With
+    name: Paperflow
+    url: https://paperflow.example.net
+  - type: built_on
+    name: Quarkline
+    url: https://quarkline.example.net
+  - type: competitor_of
+    item: zenflow
+  # Unknown item with a name: falls back to the outside product.
+  - type: alternative_to
+    item: ghostline
+    name: Ghostline
+    url: https://ghostline.example.com
+  # Unknown item without a name: skipped.
+  - type: alternative_to
+    item: missing-tool
+  # Not public (draft) without a name: skipped.
+  - type: alternative_to
+    item: draft-thing
+  # Bad URL: the relation stays, the URL is dropped.
+  - type: built_on
+    name: Byteforge
+    url: "javascript:alert(1)"
+  # Self relation: skipped.
+  - type: fork_of
+    item: flowpilot
+  # Duplicate of an earlier entry: kept once.
+  - type: integrates-with
+    item: acme-chat
+  # Type the template does not know yet: shown under "Related".
+  - type: inspired_by
+    name: Old Pilot
+  # Not a mapping, no type, no target: skipped.
+  - "oops"
+  - item: acme-chat
+  - type: replaces

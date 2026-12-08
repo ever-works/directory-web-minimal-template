@@ -79,7 +79,7 @@ and Astro renders one page at a time unless `build.concurrency` is set.
 - `apps/web/astro.config.ts` sets `build.concurrency` from `resolveBuildConcurrency()`
   (`apps/web/scripts/build-concurrency.ts`): a positive whole `BUILD_CONCURRENCY` wins; otherwise the CPU count
   (`os.availableParallelism()`), at most 4. Any other value is ignored with a warning. Decision: `docs/questions.md`
-  Q32.
+  Q33.
 - The output does not depend on it: the content cache shares one load between concurrent renders, and
   `@astrojs/sitemap` sorts its URLs, so the order pages finish in does not reach any file.
 

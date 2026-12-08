@@ -1,9 +1,10 @@
 ---
 /**
  * Item Detail Page — logo (with favicon/monogram fallbacks), name, featured badge, description, "Visit website",
- * share links, categories/tags, info panel, screenshots, rendered Markdown write-up, "Alternatives to …" (related
- * items from plugin-related-items), previous/next in the category, "Suggest an edit" (public GitHub data repos),
- * and a sticky mobile "Visit" button. JSON-LD: WebPage + item entity + BreadcrumbList.
+ * share links, categories/tags, info panel, screenshots, rendered Markdown write-up, the relations panel (declared
+ * `relations`, plugin-item-relations), "Alternatives to …" (related items from plugin-related-items), previous/next in
+ * the category, "Suggest an edit" (public GitHub data repos), and a sticky mobile "Visit" button. JSON-LD: WebPage +
+ * item entity + BreadcrumbList.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getContent } from '../../lib/content';
@@ -13,11 +14,14 @@ import { breadcrumbJsonLd, itemJsonLd, toIsoDate } from '../../lib/structured-da
 import type { ItemData } from '@ever-works/core';
 import { prepareItemMarkdown, renderMarkdown } from '@ever-works/core';
 import { relatedSlugsOf } from '@ever-works/agent-api';
+import { alternativesPath, itemRelationSections } from '@ever-works/plugin-item-relations';
 import { formatShortDate, hostOf } from '@ever-works/ui/lib/directory-format';
+import { relationIndexOf } from '../../lib/relations';
 import Breadcrumbs from '@ever-works/ui/astro/Breadcrumbs.astro';
 import Icon from '@ever-works/ui/astro/Icon.astro';
 import ItemLogo from '@ever-works/ui/astro/ItemLogo.astro';
 import DirectoryCard from '@ever-works/ui/astro/DirectoryCard.astro';
+import ItemRelations from '@ever-works/ui/astro/ItemRelations.astro';
 import ShareLinks from '@ever-works/ui/astro/ShareLinks.astro';
 
 export async function getStaticPaths() {
@@ -55,6 +59,24 @@ const related = relatedSlugsOf(item)
 const siblings = primary ? categoryCards(site, primary.id) : [];
 const relatedCards =
     related.length > 0 ? related.map(site.card) : siblings.filter((entry) => entry.slug !== item.slug).slice(0, 6);
+
+// Declared relations (`relations:` in the item's YAML): the panel, and the link to the item's alternatives page.
+const relationIndex = relationIndexOf(content);
+const relationSections = itemRelationSections(item.slug, relationIndex);
+const alternativesTarget = relationIndex.alternativesFor(item.slug);
+let alternativesLink: { href: string; label: string } | null = null;
+if (alternativesTarget) {
+    alternativesLink = {
+        href: alternativesPath(alternativesTarget.slug),
+        label: `${item.name} alternatives (${alternativesTarget.alternatives.length})`
+    };
+}
+// The panel's declared "Alternatives to …" group and the similar-items section must not share one heading.
+const panelHasAlternativesHeading = relationSections.some((section) => section.id === 'alternative_to-incoming');
+let similarHeading = `Alternatives to ${item.name}`;
+if (panelHasAlternativesHeading) {
+    similarHeading = `Similar to ${item.name}`;
+}
 
 // Previous / next within the primary category (default sort order).
 const position = siblings.findIndex((entry) => entry.slug === item.slug);
@@ -142,6 +164,8 @@ const publisher = typeof item.publisher === 'string' ? item.publisher : null;
 
             {html && <div data-part="content" class="prose dark:prose-invert max-w-none" set:html={html} />}
 
+            {relationSections.length > 0 && <ItemRelations name={item.name} sections={relationSections} alternatives={alternativesLink} />}
+
             {editUrl && (
                 <p style="margin-top:2rem;font-size:0.875rem;color:var(--muted-foreground)">
                     <a href={editUrl} target="_blank" rel="noopener" style="display:inline-flex;gap:0.4rem;align-items:center;text-decoration:underline" data-part="suggest-edit">
@@ -177,7 +201,7 @@ const publisher = typeof item.publisher === 'string' ? item.publisher : null;
     {relatedCards.length > 0 && (
         <section class="dw-section" data-component="similar-items" aria-labelledby="alternatives-heading">
             <div class="dw-section-head">
-                <h2 id="alternatives-heading">Alternatives to {item.name}</h2>
+                <h2 id="alternatives-heading">{similarHeading}</h2>
                 {primary && <a href={`/category/${primary.id}`}>More in {primary.name} →</a>}
             </div>
             <div class="dw-results">

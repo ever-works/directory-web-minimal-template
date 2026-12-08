@@ -1,0 +1,224 @@
+/**
+ * `/.well-known/search` — site search for agents (Agent Access Contract v1), the same as the full template
+ * (`apps/web/lib/agent-access/agent-search.ts` there).
+ *
+ * Follows the convention of Cloudflare's "Search for Agents"
+ * (https://developers.cloudflare.com/ai-search/how-to/search-for-agents/): `GET /.well-known/search?q=<query>`
+ * answers retrieved content as Markdown (not a generated answer), and every HTML page advertises the endpoint with
+ * `<meta name="agent:instructions|agent:endpoint|agent:method|agent:documentation">`. The results come from the
+ * directory's own ranking (`searchSummaries`, the same as the MCP `search_items` tool), so no external index is needed.
+ *
+ * - `q` (or `query`): the search text, required (the first 500 characters are used); `limit`: 1-50, default 10.
+ *   A query with no letter or digit matches nothing.
+ * - `GET` / `HEAD` -> 200 `text/markdown`; a missing `q` -> 400 with usage.
+ * - `OPTIONS` -> 204 CORS preflight; any other method -> 405.
+ * - CORS `*` and `Cache-Control` as the read API (`/data/*` in `apps/web/public/_headers`).
+ *
+ * Framework-free (WHATWG `Request` / `Response`): runs in Astro endpoints and the Cloudflare Worker.
+ */
+
+import { searchSummaries } from './mcp';
+import { tokenize } from './search';
+import type { AgentDataset, DirectoryInfo, ItemSummary } from './types';
+
+export const AGENT_SEARCH_DEFAULT_LIMIT = 10;
+export const AGENT_SEARCH_MAX_LIMIT = 50;
+/** Characters of `q` that are searched; the rest is ignored. */
+export const AGENT_SEARCH_MAX_QUERY_LENGTH = 500;
+export const AGENT_SEARCH_CONTENT_TYPE = 'text/markdown; charset=utf-8';
+
+const SEARCH_CORS_HEADERS: Readonly<Record<string, string>> = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Accept'
+};
+
+/** The four `<meta name="agent:*">` tag values. */
+export interface AgentSearchMeta {
+    instructions: string;
+    endpoint: string;
+    method: 'GET';
+    documentation: string;
+}
+
+/** What the `agent:*` meta tags need. */
+export interface AgentSearchMetaInput {
+    name: string;
+    items_name: string;
+    endpoints: Pick<DirectoryInfo['endpoints'], 'search' | 'llms'>;
+}
+
+/**
+ * `agent:*` meta values for the directory (`endpoint` keeps a literal `{query}` placeholder), or null when the
+ * deployment serves no search.
+ */
+export function buildAgentSearchMeta(directory: AgentSearchMetaInput): AgentSearchMeta | null {
+    if (!directory.endpoints.search) return null;
+    const items = directory.items_name.toLowerCase();
+    return {
+        instructions:
+            `Use this search API to find ${items} in ${directory.name} with keywords or a natural-language query: ` +
+            `GET the endpoint with the URL-encoded query in place of {query} (optional &limit=1-${AGENT_SEARCH_MAX_LIMIT}). ` +
+            `Results are returned in Markdown, best match first, each with its page, website and JSON links. ` +
+            `The JSON Read API, the MCP server and the A2A agent are described in ${directory.endpoints.llms}.`,
+        endpoint: directory.endpoints.search,
+        method: 'GET',
+        documentation: directory.endpoints.llms
+    };
+}
+
+/** Link text safe inside `[...]`. */
+function linkText(value: string): string {
+    return value
+        .replace(/[[\]\\]/g, '\\$&')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function oneLine(value: string): string {
+    return value.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Caller text echoed inside a quoted Markdown phrase (`"…"`): one line, with `\`, `[`, `]`, `<`, `>` and `"` escaped,
+ * so it can neither form a link or an HTML tag nor close the quotes.
+ */
+export function quotedText(value: string): string {
+    return oneLine(value).replace(/[\\[\]<>"]/g, '\\$&');
+}
+
+/** `/data/items/{slug}.json` for one item. */
+export function itemJsonUrl(directory: Pick<DirectoryInfo, 'endpoints'>, slug: string): string {
+    return directory.endpoints.item.replace('{slug}', encodeURIComponent(slug));
+}
+
+/** The Markdown mirror of an item page. */
+export function itemMarkdownUrl(directory: Pick<DirectoryInfo, 'url'>, slug: string): string {
+    return `${directory.url}/item/${encodeURIComponent(slug)}.md`;
+}
+
+/** One search hit as a Markdown section (`## n. [Name](url)` and its facts). */
+export function itemMarkdownSection(
+    directory: Pick<DirectoryInfo, 'url' | 'endpoints'>,
+    item: ItemSummary,
+    rank: number
+): string {
+    const lines = [`## ${rank}. [${linkText(item.name)}](${item.url})`, ''];
+    if (item.description) lines.push(oneLine(item.description), '');
+    if (item.website) lines.push(`- Website: ${item.website}`);
+    if (item.categories.length > 0) lines.push(`- Categories: ${item.categories.join(', ')}`);
+    if (item.tags.length > 0) lines.push(`- Tags: ${item.tags.join(', ')}`);
+    if (item.featured) lines.push('- Featured');
+    lines.push(
+        `- Details: ${itemMarkdownUrl(directory, item.slug)} (Markdown), ${itemJsonUrl(directory, item.slug)} (JSON)`
+    );
+    return lines.join('\n');
+}
+
+/** A search answer: the query, the number of matches and the best ones. */
+export interface AgentSearchResult {
+    query: string;
+    total: number;
+    items: ItemSummary[];
+}
+
+/**
+ * Best matches for `query` (every token must match), capped at `limit`. A query with no letter or digit (`-`, `?`)
+ * has no token to rank by, so it matches nothing rather than every item unranked.
+ */
+export function runAgentSearch(dataset: Pick<AgentDataset, 'items'>, query: string, limit: number): AgentSearchResult {
+    const hits = tokenize(query).length > 0 ? searchSummaries(dataset.items, query) : [];
+    return { query, total: hits.length, items: hits.slice(0, limit) };
+}
+
+/** The Markdown answer of `/.well-known/search` (also the text part of an A2A search reply). */
+export function renderAgentSearchMarkdown(directory: DirectoryInfo, result: AgentSearchResult): string {
+    const items = directory.items_name.toLowerCase();
+    const lines = [`# Search results for: "${quotedText(result.query)}"`, ''];
+    if (result.items.length === 0) {
+        lines.push(
+            `No ${items} in ${directory.name} match every word of this query. Try fewer or broader words, ` +
+                `or browse the categories: ${directory.endpoints.categories}.`,
+            ''
+        );
+        return lines.join('\n');
+    }
+    const shown =
+        result.total > result.items.length
+            ? `The ${result.items.length} best of ${result.total} matching ${items}`
+            : `${result.total} matching ${result.total === 1 ? directory.item_name.toLowerCase() : items}`;
+    lines.push(`${shown} in [${linkText(directory.name)}](${directory.url}), best match first.`, '');
+    result.items.forEach((item, index) => lines.push(itemMarkdownSection(directory, item, index + 1), ''));
+    lines.push(`More: the JSON Read API, MCP server and A2A agent are described in ${directory.endpoints.llms}.`, '');
+    return lines.join('\n');
+}
+
+function markdownResponse(body: string, status: number, method: string, extra: Record<string, string> = {}): Response {
+    return new Response(method === 'HEAD' ? null : body, {
+        status,
+        headers: {
+            'Content-Type': AGENT_SEARCH_CONTENT_TYPE,
+            'Cache-Control': status === 200 ? 'public, max-age=300, s-maxage=900' : 'public, max-age=60, s-maxage=60',
+            ...SEARCH_CORS_HEADERS,
+            ...extra
+        }
+    });
+}
+
+/** The `limit` query parameter clamped to [1, AGENT_SEARCH_MAX_LIMIT]; the default when absent or not a number. */
+export function searchLimit(raw: string | null): number {
+    const value = raw === null || raw.trim() === '' ? NaN : Number(raw);
+    if (!Number.isFinite(value)) return AGENT_SEARCH_DEFAULT_LIMIT;
+    return Math.min(AGENT_SEARCH_MAX_LIMIT, Math.max(1, Math.floor(value)));
+}
+
+/** Options for {@link handleAgentSearchRequest}. */
+export interface AgentSearchHandlerOptions {
+    /** Loads (or returns a cached) dataset. Called only for a GET / HEAD with a query. */
+    loadDataset: () => Promise<AgentDataset>;
+}
+
+/** Answer one `/.well-known/search` request. */
+export async function handleAgentSearchRequest(
+    request: Request,
+    options: AgentSearchHandlerOptions
+): Promise<Response> {
+    const method = request.method.toUpperCase();
+    if (method === 'OPTIONS') {
+        return new Response(null, {
+            status: 204,
+            headers: { ...SEARCH_CORS_HEADERS, 'Access-Control-Max-Age': '86400' }
+        });
+    }
+    if (method !== 'GET' && method !== 'HEAD') {
+        return markdownResponse('Method not allowed. Use GET /.well-known/search?q=<query>.\n', 405, method, {
+            Allow: 'GET, HEAD, OPTIONS'
+        });
+    }
+
+    const params = new URL(request.url).searchParams;
+    const query = (params.get('q') ?? params.get('query') ?? '').trim();
+    if (!query) {
+        return markdownResponse(
+            '# Missing query\n\nPass the search text in `q`, e.g. `/.well-known/search?q=open+source`. ' +
+                `Optional: \`limit\` (1-${AGENT_SEARCH_MAX_LIMIT}, default ${AGENT_SEARCH_DEFAULT_LIMIT}).\n`,
+            400,
+            method
+        );
+    }
+
+    try {
+        const dataset = await options.loadDataset();
+        const result = runAgentSearch(
+            dataset,
+            query.slice(0, AGENT_SEARCH_MAX_QUERY_LENGTH),
+            searchLimit(params.get('limit'))
+        );
+        return markdownResponse(renderAgentSearchMarkdown(dataset.directory, result), 200, method);
+    } catch (error) {
+        console.error('[agent-search] request failed:', error);
+        return markdownResponse('# Error\n\nThe directory data could not be read. Try again later.\n', 500, method, {
+            'Cache-Control': 'no-store'
+        });
+    }
+}
