@@ -2059,7 +2059,9 @@ Domains (99 directories plus the directory hub), and the next directory deploy f
    Cloudflare points to Workers for Platforms (one dispatch Worker, per-site user Workers), which would be a
    platform change rather than a template one.
 
-## Q32: Pages rendered at once during `astro build` (2026-12-07)
+## Q32: Pages rendered at once during `astro build` (2026-12-07; RESOLVED 2026-12-08)
+
+> Status: RESOLVED 2026-12-08. The maintainer chose the default for every directory (point 1 as written).
 
 Context: `.specify/features/cloudflare-deploy.md` § Build time. Astro renders one page at a time unless
 `build.concurrency` is set. A directory with several thousand items spends most of its build there, and the
