@@ -1,9 +1,13 @@
 /**
- * Agent Access glue for the web app: build options for `@ever-works/agent-api` and a JSON response helper.
+ * Agent Access glue for the web app: build options for `@ever-works/agent-api`, the dataset of the on-demand agent
+ * endpoints and a JSON response helper.
  * See `.specify/features/agent-access.md`.
  */
 
-import type { AgentBuildOptions } from '@ever-works/agent-api';
+import { createAgentDataset } from '@ever-works/agent-api';
+import type { AgentBuildOptions, AgentDataset } from '@ever-works/agent-api';
+import type { ContentData } from '@ever-works/core';
+import { getSite } from './site';
 import type { SiteContext } from './site';
 
 /** Options for the agent-api builders, derived from the site context. */
@@ -16,6 +20,20 @@ export function agentOptions(site: SiteContext): AgentBuildOptions {
         mcpEnabled: site.mcpEnabled,
         generator: 'ever-works-minimal'
     };
+}
+
+let datasetCache: { content: ContentData; dataset: AgentDataset } | null = null;
+
+/**
+ * The agent dataset of the on-demand endpoints (`/mcp`, `/a2a`, `/.well-known/search` in ISR builds), rebuilt only
+ * when the content cache hands out new content (e.g. after an ISR refresh).
+ */
+export async function loadAgentDataset(): Promise<AgentDataset> {
+    const site = await getSite();
+    if (!datasetCache || datasetCache.content !== site.content) {
+        datasetCache = { content: site.content, dataset: createAgentDataset(site.content, agentOptions(site)) };
+    }
+    return datasetCache.dataset;
 }
 
 /** JSON response for public, cacheable, CORS-enabled data endpoints. */

@@ -30,7 +30,7 @@ export interface AgentBuildOptions {
     dataRepository?: string | null;
     /** Absolute or site-relative URL of the submit page, when enabled */
     submitUrl?: string | null;
-    /** Whether `/mcp` is served on this host */
+    /** Whether this host runs the agent endpoints: `/mcp`, `/a2a` and `/.well-known/search` (served together) */
     mcpEnabled?: boolean;
     /** Generator id written into `directory.json` */
     generator?: DirectoryInfo['generator'];
@@ -247,7 +247,10 @@ export function buildDirectoryInfo(content: ContentData, options: AgentBuildOpti
             llms: `${base}/llms.txt`,
             llms_full: `${base}/llms-full.txt`,
             sitemap: `${base}/sitemap-index.xml`,
-            mcp: options.mcpEnabled ? `${base}/mcp` : null
+            mcp: options.mcpEnabled ? `${base}/mcp` : null,
+            a2a: options.mcpEnabled ? `${base}/a2a` : null,
+            agent_card: options.mcpEnabled ? `${base}/.well-known/agent-card.json` : null,
+            search: options.mcpEnabled ? `${base}/.well-known/search?q={query}` : null
         },
         generator: options.generator ?? 'ever-works-minimal'
     };

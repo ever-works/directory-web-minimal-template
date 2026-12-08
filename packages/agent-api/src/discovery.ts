@@ -1,11 +1,14 @@
 /**
- * Discovery documents: OpenAPI 3.1 description of the read API, the MCP server card, and the RFC 9727 API catalog.
+ * Discovery documents: OpenAPI 3.1 description of the read API (plus `/mcp`, `/a2a` and `/.well-known/search` when this
+ * host serves them), the MCP server card, and the RFC 9727 API catalog. The A2A Agent Card is built in `a2a.ts`.
  *
  * These let agents find the data without scraping: ChatGPT "Actions" / any OpenAPI client import
  * `/data/openapi.json`; MCP-aware clients read `/.well-known/mcp.json`; generic crawlers follow
  * `/.well-known/api-catalog`.
  */
 
+import { A2A_PROTOCOL_VERSIONS } from './a2a';
+import { AGENT_SEARCH_MAX_QUERY_LENGTH } from './agent-search';
 import { MCP_TOOL_NAMES, SUPPORTED_PROTOCOL_VERSIONS } from './mcp';
 import type { DirectoryInfo } from './types';
 
@@ -88,6 +91,51 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                 description: `Tools: ${MCP_TOOL_NAMES.join(', ')}. Protocol versions: ${SUPPORTED_PROTOCOL_VERSIONS.join(', ')}.`,
                 requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
                 responses: { '200': { description: 'JSON-RPC response', content: { 'application/json': { schema: { type: 'object' } } } }, '202': { description: 'Notification accepted' } }
+            }
+        };
+    }
+    if (directory.endpoints.search) {
+        paths['/.well-known/search'] = {
+            get: {
+                operationId: 'agentSearch',
+                summary: 'Search for agents (Markdown)',
+                description:
+                    `Best-matching ${directory.items_name.toLowerCase()} for a keyword or natural-language query, as Markdown ` +
+                    '(retrieved entries with their page, website and JSON links; no generated answer). Every page advertises it ' +
+                    'with <meta name="agent:endpoint">.',
+                parameters: [
+                    {
+                        name: 'q',
+                        in: 'query',
+                        required: true,
+                        description: `Search text (\`query\` is accepted too); only the first ${AGENT_SEARCH_MAX_QUERY_LENGTH} characters are used.`,
+                        schema: { type: 'string' }
+                    },
+                    { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 } }
+                ],
+                responses: {
+                    '200': { description: 'Search results', content: { 'text/markdown': { schema: { type: 'string' } } } },
+                    '400': { description: 'Missing `q`.', content: { 'text/markdown': { schema: { type: 'string' } } } }
+                }
+            }
+        };
+    }
+    if (directory.endpoints.a2a) {
+        paths['/a2a'] = {
+            post: {
+                operationId: 'a2a',
+                summary: 'A2A agent (JSON-RPC 2.0, stateless)',
+                description:
+                    `Agent2Agent protocol: \`SendMessage\` (protocol ${A2A_PROTOCOL_VERSIONS[0]}; send \`A2A-Version: 1.0\`) ` +
+                    'and `message/send` (0.3). Every reply is a direct Message with a Markdown text part and, unless ' +
+                    '`configuration.acceptedOutputModes` leaves JSON out, a JSON data part; no streaming, tasks or push ' +
+                    `notifications. Agent Card: ${directory.endpoints.agent_card ?? ''}.`,
+                requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+                responses: {
+                    '200': { description: 'JSON-RPC response', content: { 'application/json': { schema: { type: 'object' } } } },
+                    '202': { description: 'Notification (a message without an `id` member) accepted (empty body)' },
+                    '400': { description: 'Invalid JSON or JSON-RPC envelope (batches are not supported)' }
+                }
             }
         };
     }
