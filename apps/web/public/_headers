@@ -21,6 +21,12 @@
   Content-Type: text/markdown; charset=utf-8
 /.well-known/mcp.json
   Access-Control-Allow-Origin: *
+/.well-known/agent-card.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300, s-maxage=900
+/.well-known/agent.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300, s-maxage=900
 /.well-known/api-catalog
   Access-Control-Allow-Origin: *
   Content-Type: application/linkset+json; charset=utf-8

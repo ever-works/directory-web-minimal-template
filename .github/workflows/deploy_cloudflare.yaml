@@ -5,10 +5,11 @@ name: Cloudflare deployment
 # (Cloudflare creates the DNS record and the certificate). Serving static assets on Workers is not metered per
 # request, so a low-traffic directory costs close to nothing to host.
 #
-# The Worker also carries a tiny script (apps/web/src/worker/mcp-worker.ts) that answers ONLY `/mcp` — the
-# directory's Model Context Protocol server for AI agents (`assets.run_worker_first: ["/mcp", "/mcp/*"]`). Every other
-# request is still served straight from static assets without invoking the script. Set the repository variable
-# `MCP_ENABLED=false` to publish an assets-only Worker instead. See .specify/features/agent-access.md.
+# The Worker also carries a tiny script (apps/web/src/worker/mcp-worker.ts) that answers ONLY the agent endpoints —
+# `/mcp` (the directory's Model Context Protocol server), `/a2a` (its A2A agent) and `/.well-known/search` (agent
+# search) (`assets.run_worker_first: ["/mcp", "/mcp/*", "/a2a", "/.well-known/search"]`). Every other request is still
+# served straight from static assets without invoking the script. Set the repository variable `MCP_ENABLED=false` to
+# publish an assets-only Worker instead. See .specify/features/agent-access.md.
 #
 # Cloudflare allows 100 Workers Custom Domains per zone. When a deploy fails on that limit (API error 100122), the
 # workflow attaches the hostname as a Workers route `<host>/*` instead (1,000 routes per zone): it creates a proxied
@@ -202,7 +203,7 @@ jobs:
                 directory: "./dist",
                 not_found_handling: "404-page",
                 html_handling: "auto-trailing-slash",
-                ...(process.env.MCP_ENABLED !== "false" ? { binding: "ASSETS", run_worker_first: ["/mcp", "/mcp/*"] } : {})
+                ...(process.env.MCP_ENABLED !== "false" ? { binding: "ASSETS", run_worker_first: ["/mcp", "/mcp/*", "/a2a", "/.well-known/search"] } : {})
               },
               routes: [{ pattern: process.env.CLOUDFLARE_HOSTNAME, custom_domain: true }],
               workers_dev: false,

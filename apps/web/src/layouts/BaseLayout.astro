@@ -4,7 +4,8 @@
  *
  * - SEO: absolute canonical URL, descriptive title, meta description, robots, Open Graph + Twitter (via
  *   plugin-seo), theme-color, feed autodiscovery, optional Markdown twin, page JSON-LD.
- * - Agent discovery: links to llms.txt, the JSON read API, its OpenAPI description and (when served) the MCP card.
+ * - Agent discovery: links to llms.txt, the JSON read API, its OpenAPI description and (when served) the MCP and A2A
+ *   cards, plus the `agent:*` meta tags of the agent search (`/.well-known/search`).
  * - Chrome: theme/layout preferences applied before paint (ThemeScript), DirectoryHeader (logo, nav, search,
  *   display settings, theme toggle, submit), DirectoryFooter (columns, social, theme selector), back-to-top.
  *
@@ -17,6 +18,7 @@ import DirectoryHeader from '@ever-works/ui/astro/DirectoryHeader.astro';
 import DirectoryFooter from '@ever-works/ui/astro/DirectoryFooter.astro';
 import BackToTopButton from '@ever-works/ui/astro/BackToTopButton.astro';
 import { getSite, metaDescription } from '../lib/site';
+import { buildAgentSearchMeta } from '@ever-works/agent-api/agent-search';
 import type { SiteConfig } from '@ever-works/core';
 import '../styles/global.css';
 import '../styles/theme.css';
@@ -90,6 +92,15 @@ const pageMeta: PageMeta = {
     robots: noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1'
 };
 const metaTags = generateMetaTags(pageMeta, { siteName });
+// Agent search: the `agent:*` meta tags point at `/.well-known/search` when this host runs the agent endpoints.
+const agentSearch = buildAgentSearchMeta({
+    name: siteName,
+    items_name: config.items_name || 'Items',
+    endpoints: {
+        search: site.mcpEnabled ? `${site.absolute('/.well-known/search')}?q={query}` : null,
+        llms: site.absolute('/llms.txt')
+    }
+});
 const favicon = config.logo?.favicon;
 ---
 
@@ -127,6 +138,11 @@ const favicon = config.logo?.favicon;
         <link rel="alternate" type="application/json" title={`${siteName} data (JSON)`} href="/data/items.json" />
         <link rel="service-desc" type="application/openapi+json" href="/data/openapi.json" />
         {site.mcpEnabled && <link rel="alternate" type="application/json" title="MCP server" href="/.well-known/mcp.json" />}
+        {site.mcpEnabled && <link rel="alternate" type="application/json" title="A2A agent card" href="/.well-known/agent-card.json" />}
+        {agentSearch && <meta name="agent:instructions" content={agentSearch.instructions} />}
+        {agentSearch && <meta name="agent:endpoint" content={agentSearch.endpoint} />}
+        {agentSearch && <meta name="agent:method" content={agentSearch.method} />}
+        {agentSearch && <meta name="agent:documentation" content={agentSearch.documentation} />}
         {markdownMirrorUrl && <link rel="alternate" type="text/markdown" title="Markdown version" href={markdownMirrorUrl} />}
 
         {jsonLd.filter(Boolean).map((doc) => <script is:inline type="application/ld+json" set:html={doc} />)}
