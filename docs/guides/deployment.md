@@ -25,6 +25,7 @@ The build requires these core environment variables:
 | `GITHUB_BRANCH` | No | Branch to sync content from (defaults to `main`) |
 | `SITE_URL` | No | Production URL of your site (defaults to `https://example.com`) |
 | `ENABLE_ISR` | No | Set to `false` for pure-static output without on-demand regeneration (defaults to `true` — see [Output mode](#output-mode-isr-vs-pure-static) below) |
+| `BUILD_CONCURRENCY` | No | Pages the build renders at once (defaults to the CPU count, at most 4; `1` renders one page at a time — see [Build time](#build-time) below) |
 
 For the full set of content-sync / webhook / polling / cache-TTL variables (`WEBHOOK_SECRET`, `SYNC_POLL_INTERVAL_MS`, `SYNC_TIMEOUT_MS`, `SYNC_MAX_RETRIES`, `CONTENT_CACHE_TTL_MS`, `VERCEL_DEPLOY_HOOK_URL`, `CONTENT_PATH`), see the [Content Sync guide](/guides/content-sync/) — those variables only matter once you choose how to keep the deployed site in sync with the data repo over time, and the Content Sync guide covers all four supported modes (ISR + webhook, ISR + polling, ISR + manual `/api/webhook` trigger, pure-static + Vercel Deploy Hook).
 
@@ -136,6 +137,16 @@ The build fetches content from the configured `DATA_REPOSITORY` at build time an
 |------|----------------|-------|
 | **ISR (default)** | Most directory sites — content updates without a full rebuild; minimal latency for readers | No extra config; webhook + cache TTL covered in [Content Sync](/guides/content-sync/) |
 | **Pure-static** (`ENABLE_ISR=false`) | Content rarely changes, you want zero server-side runtime, or you're deploying to a non-Vercel static host | Set `ENABLE_ISR=false`; for content updates, use a Vercel Deploy Hook (`VERCEL_DEPLOY_HOOK_URL`) or manual rebuild |
+
+### Build time
+
+Most of a large directory's build is spent rendering pages. The build renders as many pages at once as the machine
+has CPUs, at most 4 (Astro `build.concurrency`). `BUILD_CONCURRENCY` overrides it: `1` renders one page at a time,
+as Astro does on its own. The pages are the same either way; only the build time changes.
+
+On an 8-CPU machine, a directory of 7,250 items (7,824 pages, 30,833 files) built in 1,192 s one page at a time and
+in 724 s with the default of 4, with the same files and a peak heap of about 1.1 GB either way (well under the
+`--max-old-space-size=4096` the Docker and Vercel builds use).
 
 ## Deploying to Other Static Hosts
 
