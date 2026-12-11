@@ -2087,3 +2087,17 @@ Context: `.specify/features/item-relations.md` (data contract item relations v1,
 7. **Items in `llms.txt`**: **[DEFAULT] every item, one line each, first sentence capped at 120 characters**, grouped
    by primary category. About 1 MB for 5,000 items. Alternatives: cap the number of items per category and point to
    `/llms-full.txt` for the rest, or drop descriptions past a size budget.
+
+## Q33: Pages rendered at once during `astro build` (2026-12-07; RESOLVED 2026-12-08)
+
+> Status: RESOLVED 2026-12-08. The maintainer chose the default for every directory (point 1 as written).
+
+Context: `.specify/features/cloudflare-deploy.md` § Build time. Astro renders one page at a time unless
+`build.concurrency` is set. A directory with several thousand items spends most of its build there, and the
+Cloudflare deploy job stops after 30 minutes. The deploy workflows cannot pass a new variable to the build.
+
+1. **Default** — **[DEFAULT] the CPU count, at most 4**, for every directory built from the template. The pages are
+   the same; only the build time changes. Alternative: keep one page at a time and let each directory opt in with
+   `BUILD_CONCURRENCY` (no directory deployed by the current workflows could opt in).
+2. **Override** — **[DEFAULT] `BUILD_CONCURRENCY`**, a positive whole number; `1` gives Astro's own behaviour.
+   Any other value is ignored with a warning.

@@ -92,6 +92,7 @@ The template connects to the same git-backed data repositories as the full Next.
 - `CONTENT_PATH` — Local path to content directory, overrides `DATA_REPOSITORY` for dev (optional)
 - `SITE_URL` — Deployed site URL for sitemap and canonical links (default: `https://example.com`)
 - `ENABLE_ISR` — Set to `false` for pure static output (default: `true`)
+- `BUILD_CONCURRENCY` — Pages `astro build` renders at once (default: the CPU count, at most 4; `1` = one at a time)
 - `CONTENT_CACHE_TTL_MS` — Cache TTL in ms (default: `300000` = 5 min)
 - `WEBHOOK_SECRET` — HMAC secret for GitHub webhooks
 - `SYNC_POLL_INTERVAL_MS` — Polling interval in ms (default: `0` = disabled)
