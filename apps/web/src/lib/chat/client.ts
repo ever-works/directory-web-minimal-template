@@ -1,4 +1,11 @@
 import { askDirectory, readReply, type ChatReply } from '@ever-works/plugin-directory-chat/protocol';
+import {
+    askHosted,
+    fetchManifest,
+    readHostedReply,
+    releaseSettings,
+    type PublicManifest
+} from '@ever-works/plugin-directory-chat/release';
 import { createCanvas } from './canvas';
 
 interface Turn {
@@ -6,13 +13,16 @@ interface Turn {
     reply: ChatReply;
 }
 
-function readHistory(key: string): Turn[] {
+function readHistory(key: string, manifest?: PublicManifest): Turn[] {
     try {
         const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
         if (!Array.isArray(value)) return [];
         return value.slice(-10).map((turn: Turn) => {
             if (typeof turn?.question !== 'string' || turn.question.length > 2000) throw new Error('Invalid question');
-            return { question: turn.question, reply: readReply(turn.reply) };
+            return {
+                question: turn.question,
+                reply: manifest ? readHostedReply(turn.reply, manifest) : readReply(turn.reply)
+            };
         });
     } catch {
         return [];
@@ -81,9 +91,10 @@ function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
 }
 
 /** Wire one chat surface to the site endpoint. Only an explicit form submission sends a question. */
-export function initChat(root: HTMLElement): void {
+export async function initChat(root: HTMLElement): Promise<void> {
     const endpoint = root.dataset['endpoint']!;
-    const key = JSON.stringify(['directory-chat:1', root.dataset['site'], endpoint]);
+    const pins = releaseSettings(root.dataset['service'], root.dataset['origin']);
+    const key = JSON.stringify([pins ? 'directory-chat:release' : 'directory-chat:1', root.dataset['site'], endpoint]);
     const form = root.querySelector('form')!;
     const field = form.querySelector('textarea')!;
     const send = form.querySelector('button')!;
@@ -92,7 +103,16 @@ export function initChat(root: HTMLElement): void {
     const log = root.querySelector<HTMLElement>('[data-chat-log]')!;
     const status = root.querySelector<HTMLElement>('[data-chat-status]')!;
     const canvas = createCanvas(root);
-    const turns = readHistory(key);
+    let turns: Turn[] = [];
+    if (!pins) turns = readHistory(key);
+    else {
+        try {
+            if (sessionStorage.getItem(key)) turns = readHistory(key, await fetchManifest(pins));
+        } catch {
+            // Failed validation leaves the chat empty. The next explicit question may still succeed.
+        }
+        saveHistory(key, turns);
+    }
     let request: AbortController | null = null;
     bindPlacement(root, field);
 
@@ -105,6 +125,18 @@ export function initChat(root: HTMLElement): void {
     }
     function answer(reply: ChatReply) {
         message('assistant', reply.answer);
+        if (reply.sources?.length) {
+            const citations = document.createElement('ol');
+            for (const source of reply.sources) {
+                const row = document.createElement('li');
+                const link = document.createElement('a');
+                link.href = '/item/' + source.slug;
+                link.textContent = source.title;
+                row.append(link);
+                citations.append(row);
+            }
+            log.append(citations);
+        }
         const action = reply.canvas;
         if (!action) return;
         const preview = document.createElement('a');
@@ -129,7 +161,7 @@ export function initChat(root: HTMLElement): void {
     for (const turn of turns) {
         message('visitor', turn.question);
         answer(turn.reply);
-        if (turn.reply.canvas) previous = turn.reply.canvas;
+        if (pins || turn.reply.canvas) previous = turn.reply.canvas;
     }
     const selection = /^#preview(?:-(\d))?$/.exec(location.hash);
     const action = selection?.[1] ? turns[Number(selection[1])]?.reply.canvas : previous;
@@ -179,12 +211,24 @@ export function initChat(root: HTMLElement): void {
         status.textContent = 'Waiting for an answer…';
         scroll.scrollTop = scroll.scrollHeight;
         try {
-            const reply = await askDirectory(endpoint, question, document.documentElement.lang, turns.at(-1)?.reply.cursor, active.signal);
+            const previousReply = turns.at(-1)?.reply;
+            const clearHistory = () => {
+                if (request !== active) return;
+                turns.length = 0;
+                saveHistory(key, turns);
+                log.replaceChildren(pending);
+                canvas?.reset();
+            };
+            const locale = document.documentElement.lang;
+            const reply = pins
+                ? await askHosted(pins, question, locale, previousReply, clearHistory, active.signal)
+                : await askDirectory(endpoint, question, locale, previousReply?.cursor, active.signal);
             if (request !== active) return;
             turns.push({ question, reply });
             saveHistory(key, turns);
             answer(reply);
             if (reply.canvas) canvas?.render(reply.canvas);
+            else if (pins) canvas?.reset();
             status.textContent = '';
         } catch {
             if (request !== active) return;

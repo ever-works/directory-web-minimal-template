@@ -6,20 +6,25 @@ import { join, resolve } from 'node:path';
 const position = process.env['CHAT_POSITION'] ?? 'sidebar-left';
 const positions = ['off', 'sidebar-left', 'sidebar-right', 'floating-left', 'floating-right', 'page', 'canvas'];
 if (!positions.includes(position)) throw new Error('Unknown CHAT_POSITION');
-const port = 4570 + positions.indexOf(position);
+const hosted = process.env['E2E_HOSTED_CHAT_FIXTURE'] === 'true';
+const port = hosted ? 4579 : 4570 + positions.indexOf(position);
 const baseURL = `http://127.0.0.1:${port}`;
 const fixture = mkdtempSync(join(tmpdir(), 'directory-chat-'));
 cpSync(resolve('../sample-basic/.content'), fixture, { recursive: true });
-appendFileSync(join(fixture, '.works/works.yml'), `
+appendFileSync(
+    join(fixture, '.works/works.yml'),
+    `
 aiChat:
   enabled: ${position !== 'off'}
   position: ${position}
-  endpoint: /api/directory-chat
+  ${hosted ? 'connection: work-si\n  endpoint: https://fixture.example/api/work-si/ask' : 'endpoint: /api/directory-chat'}
   showCategories: ${position === 'sidebar-left'}
-`);
+`
+);
 
 export default defineConfig({
     testDir: './chat',
+    testMatch: hosted ? 'hosted-directory.spec.ts' : 'directory-chat.spec.ts',
     workers: 1,
     timeout: 90000,
     use: {
@@ -30,7 +35,13 @@ export default defineConfig({
     webServer: {
         command: `node ./node_modules/astro/bin/astro.mjs dev --config astro.chat-e2e.config.ts --host 127.0.0.1 --port ${port}`,
         cwd: resolve('../web'),
-        env: { CONTENT_PATH: fixture, ENABLE_ISR: 'false', ASTRO_TELEMETRY_DISABLED: '1', CHAT_TEST_PORT: String(port) },
+        env: {
+            ...(hosted && { WORK_SI_SERVICE_ORIGIN: 'https://fixture.example', WORK_SI_DIRECTORY_ORIGIN: baseURL }),
+            CONTENT_PATH: fixture,
+            ENABLE_ISR: 'false',
+            ASTRO_TELEMETRY_DISABLED: '1',
+            CHAT_TEST_PORT: String(port)
+        },
         url: baseURL,
         timeout: 300000
     }

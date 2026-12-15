@@ -14,7 +14,20 @@ export function createCanvas(root: HTMLElement) {
         delete root.dataset['preview'];
         root.querySelector('textarea')?.focus();
     };
-    const page = (path: string) => {
+    const page = (path: string, title?: string, description?: string) => {
+        if (root.dataset['service']) {
+            if (!title) return;
+            const article = document.createElement('article');
+            const heading = document.createElement('h2');
+            const summary = document.createElement('p');
+            heading.textContent = title;
+            summary.textContent = description ?? '';
+            article.append(heading, summary);
+            content.replaceChildren(article);
+            link.href = path;
+            link.hidden = false;
+            return;
+        }
         const frame = document.createElement('iframe');
         frame.title = 'Directory page preview';
         frame.sandbox.add('allow-same-origin');
@@ -28,8 +41,9 @@ export function createCanvas(root: HTMLElement) {
             doc.body.removeAttribute('data-placement');
             doc.documentElement.classList.toggle('dark', document.documentElement.classList.contains('dark'));
             // These controls need scripts or navigation. Keep their actions on the full page only.
-            main.querySelectorAll('.dw-item-actions, .dw-sticky-cta, [data-part="machine-readable"], form')
-                .forEach((control) => control.remove());
+            main.querySelectorAll('.dw-item-actions, .dw-sticky-cta, [data-part="machine-readable"], form').forEach(
+                (control) => control.remove()
+            );
             for (const image of main.querySelectorAll<HTMLImageElement>('.dw-logo img')) {
                 if (image.complete && !image.naturalWidth) image.remove();
                 else image.addEventListener('error', () => image.remove(), { once: true });
@@ -49,10 +63,11 @@ export function createCanvas(root: HTMLElement) {
     };
     const render = (action: CanvasAction) => {
         if (action.type === 'page') {
-            page(action.path);
+            page(action.path, action.title, action.description);
             return;
         }
         link.hidden = true;
+        link.removeAttribute('href');
         const list = document.createElement('article');
         const title = document.createElement('h2');
         title.textContent = action.title;
@@ -72,7 +87,7 @@ export function createCanvas(root: HTMLElement) {
                 const open = document.createElement('button');
                 open.type = 'button';
                 open.textContent = 'Preview page';
-                open.addEventListener('click', () => page(path));
+                open.addEventListener('click', () => page(path, item.title, item.description));
                 row.append(open);
             }
             list.append(row);
@@ -88,6 +103,7 @@ export function createCanvas(root: HTMLElement) {
         reset() {
             content.replaceChildren(intro);
             link.hidden = true;
+            link.removeAttribute('href');
             delete root.dataset['preview'];
         }
     };

@@ -186,6 +186,9 @@ body:has(.dw-chat-dialog[open]) { overflow: hidden; }
 }
 .dw-chat-welcome button:hover { text-decoration: underline; text-underline-offset: 3px; }
 [data-chat-log] { display: grid; gap: 1rem; }
+[data-chat-log] ol { margin-block-start: -0.5rem; padding-inline-start: 1.5rem; list-style: decimal; overflow-wrap: anywhere; }
+[data-chat-log] li + li { margin-block-start: 0.25rem; }
+[data-chat-log] ol a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 [data-message] { white-space: pre-wrap; line-height: 1.6; }
 [data-message="visitor"] {
     justify-self: end;

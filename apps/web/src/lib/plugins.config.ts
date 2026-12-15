@@ -43,7 +43,7 @@ export const plugins = definePlugins([
     searchPlugin(),
 
     // Opt-in chat. Requires a public endpoint in works.yml.
-    directoryChatPlugin(),
+    directoryChatPlugin(process.env['WORK_SI_SERVICE_ORIGIN'], process.env['WORK_SI_DIRECTORY_ORIGIN']),
 
     // Sort utilities for item lists
     sortPlugin({ defaultSort: 'name', defaultDirection: 'asc' }),

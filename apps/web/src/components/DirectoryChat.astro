@@ -20,7 +20,7 @@ const prompts = [
 ];
 const Heading = view ? 'h1' : 'h2';
 ---
-<div id="directory-chat" data-directory-chat data-position={position} data-endpoint={settings.endpoint} data-site={siteName} data-pagefind-ignore inert>
+<div id="directory-chat" data-directory-chat data-position={position} data-endpoint={settings.endpoint} data-service={settings.pins?.service} data-origin={settings.pins?.origin} data-site={siteName} data-pagefind-ignore inert>
     {!view && (
         <button type="button" class="dw-chat-launch" data-open-chat aria-label="Open AI chat" title="Open AI chat" aria-controls="dw-conversation" aria-expanded="false">
             <Icon name="bot" />
@@ -70,8 +70,8 @@ const Heading = view ? 'h1' : 'h2';
             <div data-canvas-content>
                 <div class="dw-canvas-intro">
                     <h2>Browse alongside the chat</h2>
-                    <p>Open a directory page here or ask for a shortlist.</p>
-                    <button class="dw-btn dw-btn-outline" type="button" data-browse-categories>Browse categories <Icon name="arrow-right" class="dw-icon-sm" /></button>
+                    <p>{settings.pins ? 'Ask for a shortlist to preview it here.' : 'Open a directory page here or ask for a shortlist.'}</p>
+                    {!settings.pins && <button class="dw-btn dw-btn-outline" type="button" data-browse-categories>Browse categories <Icon name="arrow-right" class="dw-icon-sm" /></button>}
                 </div>
             </div>
         </section>
@@ -81,6 +81,6 @@ const Heading = view ? 'h1' : 'h2';
     const host = document.querySelector<HTMLElement>('[data-directory-chat]');
     if (host) {
         const { initChat } = await import('../lib/chat/client');
-        initChat(host);
+        await initChat(host);
     }
 </script>

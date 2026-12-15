@@ -17,7 +17,12 @@ import type { APIRoute } from 'astro';
 import { A2A_SKILL_IDS, MCP_TOOL_NAMES, buildLlmsItemSections } from '@ever-works/agent-api';
 import { getSite } from '../lib/site';
 
-export const GET: APIRoute = async () => {
+import { directorySummary } from '../lib/hosted';
+import { isMcpEnabled } from '../lib/site';
+
+export const GET: APIRoute = async ({ isPrerendered }) => {
+    const hosted = await directorySummary(false, isPrerendered, isMcpEnabled());
+    if (hosted) return hosted;
     const site = await getSite();
     const { config, items, categories, tags } = site.content;
     const base = site.siteUrl;

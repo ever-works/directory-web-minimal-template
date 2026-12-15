@@ -196,3 +196,9 @@ The handler itself is framework-free (`packages/agent-api`): `handleMcpRequest(r
 - No write API (submissions go through the Submit page — see `directory-experience.md`).
 - No auth, rate limiting, or analytics in the MCP server (Cloudflare handles abuse at the edge).
 - No embeddings / vector search (keeps builds fast and the Worker tiny).
+
+## Optional hosted public releases
+
+A publisher can bind anonymous answers, source links, item previews, agent tools and directory summaries to one approved publication. Only the operator's two origin settings enable hosted discovery. A visitor sends a question explicitly. Show plain-text local source links beside the answer, even outside the canvas. A changed or unavailable release clears stale turns, previews and continuation state. A missing, foreign or mismatched claim blocks the hosted answer. A valid abstention may have no sources. Directory browsing and ordinary search remain usable during an outage.
+
+An unconfigured installation keeps its existing directory content, custom chat and discovery routes. Test wrong origins, forged paths and digests, withdrawal during an answer, stale cursors, public tool parity, desktop and narrow screens.

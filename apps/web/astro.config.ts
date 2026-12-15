@@ -50,7 +50,13 @@ function mcpEndpoint(): AstroIntegration {
 	return {
 		name: 'ever-works-mcp-endpoint',
 		hooks: {
-			'astro:config:setup': ({ injectRoute }) => {
+			'astro:route:setup': ({ route }) => {
+                if (!isISR || !(process.env['WORK_SI_SERVICE_ORIGIN'] || process.env['WORK_SI_DIRECTORY_ORIGIN'])) return;
+                if (['src/pages/llms.txt.ts', 'src/pages/llms-full.txt.ts', 'src/pages/.well-known/mcp.json.ts'].includes(route.component)) {
+                    route.prerender = false;
+                }
+            },
+            'astro:config:setup': ({ injectRoute }) => {
 				if (!isISR || process.env['MCP_ENABLED'] === 'false') return;
 				injectRoute({ pattern: '/mcp', entrypoint: new URL('./src/endpoints/mcp.ts', import.meta.url), prerender: false });
 				injectRoute({ pattern: '/a2a', entrypoint: new URL('./src/endpoints/a2a.ts', import.meta.url), prerender: false });

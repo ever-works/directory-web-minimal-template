@@ -318,3 +318,5 @@ slug: /
 
 - [questions.md](questions.md) — Open questions and decisions (Q1-Q28 with defaults)
 - [log.md](log.md) — Change log (all iterations tracked)
+
+See [Directory chat](guides/directory-chat.md) for optional hosted public releases and source links.

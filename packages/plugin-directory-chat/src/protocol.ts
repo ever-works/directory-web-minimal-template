@@ -7,11 +7,13 @@ export interface ChatCard {
 
 /** The two canvas actions supported by the browser. */
 export type CanvasAction =
-    | { type: 'page'; path: string }
+    | { type: 'page'; path: string; title?: string; description?: string }
     | { type: 'list'; title: string; items: ChatCard[] };
 
 /** A public chat response, after validation. */
 export interface ChatReply {
+    sources?: { slug: string; title: string }[];
+    work_si_release?: string;
     answer: string;
     cursor?: string;
     canvas?: CanvasAction;
@@ -27,7 +29,12 @@ function text(value: unknown, limit: number): value is string {
 
 /** Keep previews on public, read-only directory routes. No URL decoding or normalization. */
 export function isDirectoryPath(value: unknown): value is string {
-    return text(value, 256) && /^\/(?:(?:categories|tags|collections|comparisons)|(?:item|category|tag|collection|comparison|alternatives|pages)\/[a-zA-Z0-9_-]+)\/?$/.test(value);
+    return (
+        text(value, 256) &&
+        /^\/(?:(?:categories|tags|collections|comparisons)|(?:item|category|tag|collection|comparison|alternatives|pages)\/[a-zA-Z0-9_-]+)\/?$/.test(
+            value
+        )
+    );
 }
 
 /** Discard unsupported actions while keeping any valid answer. */

@@ -2105,3 +2105,7 @@ Cloudflare deploy job stops after 30 minutes. The deploy workflows cannot pass a
    `BUILD_CONCURRENCY` (no directory deployed by the current workflows could opt in).
 2. **Override** — **[DEFAULT] `BUILD_CONCURRENCY`**, a positive whole number; `1` gives Astro's own behaviour.
    Any other value is ignored with a warning.
+
+## Hosted directory release
+
+[DEFAULT] Use live, anonymous publication metadata only when the operator pins both service and directory origins. A static host without a request-time handler may advertise the directory address but must not freeze a revocable listing in its summary.

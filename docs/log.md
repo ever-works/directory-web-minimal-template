@@ -12043,3 +12043,7 @@ Replaced 14 hand-built headless Astro components with fulldev/ui primitives per 
 3. Create additional sample templates (sample-jobs, sample-events)
 4. Run E2E tests against built site
 5. Consider adding more sample data items for richer testing
+
+## 2026-12-15 — Hosted directory releases
+
+Directory chat and agent access (#103) add release-bound public citations, safe local previews, anonymous chat and optional hosted agent discovery. Existing local directories require no configuration change.

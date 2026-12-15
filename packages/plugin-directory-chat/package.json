@@ -5,6 +5,8 @@
     "type": "module",
     "exports": {
         ".": "./src/index.ts",
+        "./release": "./src/release.ts",
+        "./discovery": "./src/discovery.ts",
         "./protocol": "./src/protocol.ts"
     },
     "scripts": {
