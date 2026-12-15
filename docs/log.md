@@ -3,6 +3,10 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-15 — Directory chat and header commands
+
+The header now offers quick search and commands on every directory page. The optional [directory chat plugin](guides/directory-chat.md) adds two sidebar positions, two corner launchers and dedicated chat and canvas pages. It requires a public endpoint and an explicit opt-in. The template keeps the existing listing views and uses their category controls.
+
 ## 2026-12-08: Static pages rendered in parallel during the build
 
 Astro renders one page at a time unless `build.concurrency` is set, and a directory with several thousand items

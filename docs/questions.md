@@ -5,6 +5,10 @@ sidebar_label: "Questions"
 
 # Open Questions
 
+## Which service should handle public directory questions?
+
+**[DEFAULT]** The publisher chooses a public endpoint per directory. Chat stays off until the publisher enables it and supplies a valid endpoint. This works on a static host, including one where the publisher cannot run a server. See [Directory chat](guides/directory-chat.md).
+
 > Questions that need answers. Each has a `[DEFAULT]` choice that we proceed with unless overridden.
 > Owner reviews these and provides final decisions.
 

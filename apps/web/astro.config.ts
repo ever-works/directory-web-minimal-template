@@ -88,7 +88,7 @@ export default defineConfig({
 		// Auto-generate sitemap.xml. Alias taxonomy URLs (they canonicalize to /category/<id>, /tag/<id>), empty
 		// tags and the 404 page are left out; item URLs get `lastmod` from `updated_at`.
 		sitemap({
-			filter: (page) => !/\/404\/?$/.test(page),
+			filter: (page) => !/^\/(?:404|chat(?:\/canvas)?)\/?$/.test(new URL(page).pathname),
 			serialize: async (entry) => {
 				const lookup = await getSitemapLookup();
 				const path = new URL(entry.url).pathname;

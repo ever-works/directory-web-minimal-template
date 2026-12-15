@@ -16,6 +16,7 @@ import { seoPlugin } from '@ever-works/plugin-seo';
 import { paginationPlugin } from '@ever-works/plugin-pagination';
 import { filtersPlugin } from '@ever-works/plugin-filters';
 import { searchPlugin } from '@ever-works/plugin-search';
+import { directoryChatPlugin } from '@ever-works/plugin-directory-chat';
 import { sortPlugin } from '@ever-works/plugin-sort';
 import { sitemapPlugin } from '@ever-works/plugin-sitemap';
 import { rssPlugin } from '@ever-works/plugin-rss';
@@ -40,6 +41,9 @@ export const plugins = definePlugins([
 
     // Static search via Pagefind (index generated after build)
     searchPlugin(),
+
+    // Opt-in chat. Requires a public endpoint in works.yml.
+    directoryChatPlugin(),
 
     // Sort utilities for item lists
     sortPlugin({ defaultSort: 'name', defaultDirection: 'asc' }),

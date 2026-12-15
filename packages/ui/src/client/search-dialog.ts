@@ -9,6 +9,7 @@
 import { normalizeText, rankItems, tokenize } from '@ever-works/agent-api/search';
 import { escapeHtml, initialOf, logoSources, LOGO_ONERROR } from '../lib/directory-format';
 import { loadSearchIndex, type DecodedIndex } from './search-index';
+import { directoryCommands } from './directory-commands';
 
 const MAX_ITEMS = 8;
 const MAX_TAXONOMY = 4;
@@ -101,6 +102,8 @@ export function initSearchDialog(): void {
     const seeAll = dialog.querySelector<HTMLAnchorElement>('[data-part="see-all"]');
     if (!input || !results) return;
     const listingPath = dialog.dataset['listingPath'] || '/';
+    const chatHref = document.querySelector('[data-chat-trigger]')?.getAttribute('href') ?? undefined;
+    let unavailable = false;
     let index: DecodedIndex | null = null;
     let selected = -1;
     let timer: number | undefined;
@@ -119,13 +122,31 @@ export function initSearchDialog(): void {
     };
 
     const render = () => {
-        if (!index) return;
-        const { html } = renderResults(index, input.value, listingPath);
-        results.innerHTML = html;
+        timer = undefined;
+        const query = input.value.trim();
+        const commandsOnly = query.startsWith('>');
+        const commands = directoryCommands(query, chatHref);
+        const commandHtml = commands.length
+            ? '<div class="dw-dialog-group" role="presentation">Commands</div>' + commands
+                .map(({ href, label }, i) => option(`dw-command-${i}`, href,
+                    `<span class="dw-dialog-option-text"><strong>${escapeHtml(label)}</strong></span><span aria-hidden="true">↗</span>`))
+                .join('')
+            : '';
+        const matches = index ? renderResults(index, query, listingPath) : null;
+        const fallback = unavailable
+            ? `<p class="dw-dialog-empty">Search is unavailable right now. <a href="${escapeHtml(listingPath)}" style="text-decoration:underline">Browse the listing</a></p>`
+            : '<p class="dw-dialog-empty">Loading…</p>';
+        const listings = matches && !matches.count && commands.length ? '' : matches?.html ?? fallback;
+        results.innerHTML = commandsOnly
+            ? commandHtml || '<p class="dw-dialog-empty">No matching commands.</p>'
+            : query ? listings + commandHtml : commandHtml + listings;
         selected = -1;
         input.removeAttribute('aria-activedescendant');
         if (input.value.trim()) select(0);
-        if (seeAll) seeAll.href = `${listingPath}${input.value.trim() ? `?q=${encodeURIComponent(input.value.trim())}` : ''}`;
+        if (seeAll) {
+            seeAll.hidden = commandsOnly;
+            seeAll.href = `${listingPath}${query ? `?q=${encodeURIComponent(query)}` : ''}`;
+        }
     };
 
     const open = () => {
@@ -133,14 +154,16 @@ export function initSearchDialog(): void {
         input.focus();
         input.select();
         if (!index) {
-            results.innerHTML = '<p class="dw-dialog-empty">Loading…</p>';
+            unavailable = false;
+            render();
             loadSearchIndex()
                 .then((loaded) => {
                     index = loaded;
                     render();
                 })
                 .catch(() => {
-                    results.innerHTML = `<p class="dw-dialog-empty">Search is unavailable right now. <a href="${escapeHtml(listingPath)}" style="text-decoration:underline">Browse the listing</a></p>`;
+                    unavailable = true;
+                    render();
                 });
         } else {
             render();
@@ -172,6 +195,11 @@ export function initSearchDialog(): void {
     });
 
     input.addEventListener('keydown', (event) => {
+        if (event.isComposing) return;
+        if (timer !== undefined && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
+            window.clearTimeout(timer);
+            render();
+        }
         if (event.key === 'ArrowDown') {
             event.preventDefault();
             select(selected + 1);
@@ -181,13 +209,18 @@ export function initSearchDialog(): void {
         } else if (event.key === 'Enter') {
             event.preventDefault();
             const target = options()[selected];
-            window.location.href = target
-                ? target.href
-                : `${listingPath}${input.value.trim() ? `?q=${encodeURIComponent(input.value.trim())}` : ''}`;
+            if (target) target.click();
+            else if (!input.value.trim().startsWith('>')) window.location.href = seeAll?.href ?? listingPath;
         }
     });
 
     dialog.addEventListener('click', (event) => {
+        if ((event.target as HTMLElement).closest('a[href="#directory-chat"]')) {
+            event.preventDefault();
+            dialog.close();
+            document.querySelector<HTMLAnchorElement>('[data-chat-trigger]')?.click();
+            return;
+        }
         if (event.target === dialog) dialog.close();
         if ((event.target as HTMLElement).closest('[data-close-search]')) dialog.close();
     });
