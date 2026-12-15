@@ -54,6 +54,14 @@
  */
 
 /* Directory chat shares the site tokens and the listing's classic/grid switch. */
+body[data-placement] .dw-brand { max-width: 100%; }
+body[data-placement] .dw-brand img[data-part="logo"] { max-width: min(12rem, 100%); }
+body[data-placement] .dw-header-actions { flex-shrink: 0; }
+@media (min-width: 64rem) and (max-width: 74rem) {
+    body[data-placement] .dw-search-trigger { width: 7rem; }
+    body[data-placement] .dw-search-trigger .dw-kbd { display: none; }
+    body[data-placement] .dw-header-inner { gap: 0.5rem; }
+}
 .dw-chat-layout {
     display: flex;
     flex: 1 0 auto;
@@ -112,15 +120,16 @@ body:has(.dw-chat-dialog[open]) { overflow: hidden; }
     [data-position^="sidebar-"] > .dw-conversation { display: none; }
 }
 @media (min-width: 72rem) {
-    [data-position^="sidebar-"][data-open] {
+    [data-position^="sidebar-"]:not([data-ready]) .dw-chat-launch { display: none; }
+    [data-position^="sidebar-"]:is([data-open], :not([data-ready])) {
         position: sticky;
         top: calc(4rem + 1px);
         align-self: flex-start;
         height: var(--chat-height);
         flex: 0 0 clamp(20rem, 25vw, 25rem);
     }
-    [data-position="sidebar-left"][data-open] { border-right: 1px solid var(--border); }
-    [data-position="sidebar-right"][data-open] { order: 1; border-left: 1px solid var(--border); }
+    [data-position="sidebar-left"]:is([data-open], :not([data-ready])) { border-right: 1px solid var(--border); }
+    [data-position="sidebar-right"]:is([data-open], :not([data-ready])) { order: 1; border-left: 1px solid var(--border); }
     body:has([data-position="sidebar-right"][data-open]) .dw-back-to-top { right: calc(clamp(20rem, 25vw, 25rem) + 1rem); }
     body:has([data-position^="sidebar-"][data-open]) .dw-browser-grid { gap: 1rem; }
 }

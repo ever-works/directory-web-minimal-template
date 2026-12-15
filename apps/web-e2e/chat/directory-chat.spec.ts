@@ -9,7 +9,7 @@ for (const [device, width, height] of [['desktop', 1440, 930], ['mobile', 390, 8
         await page.setViewportSize({ width, height });
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
-        await page.route('https://**', (route) => route.abort());
+        await page.route(/^https:\/\//, (route) => route.abort());
         const snapshot = async (label: string) => {
             const path = testInfo.outputPath(`${position}-${device}-${label}.png`);
             await page.screenshot({ path });
@@ -43,6 +43,8 @@ for (const [device, width, height] of [['desktop', 1440, 930], ['mobile', 390, 8
         const dialog = page.locator('[data-component="search-dialog"]');
         const input = dialog.getByRole('combobox');
         await expect(search).toBeVisible();
+        await expect(dialog).toHaveAttribute('data-ready', 'true');
+        if (!standalone && position !== 'off') await expect(page.locator('[data-directory-chat]')).toHaveAttribute('data-ready', 'true');
         await snapshot('home');
         await search.click();
         await input.fill('radix');
@@ -61,6 +63,7 @@ for (const [device, width, height] of [['desktop', 1440, 930], ['mobile', 390, 8
         }
         await expect(dialog.getByText('Open AI chat with canvas')).toBeVisible();
         await page.keyboard.press('Escape');
+        await expect(dialog).not.toBeVisible();
         const launcher = page.locator('[data-open-chat]');
         if (standalone) {
             await page.locator('[data-chat-trigger]').click();
@@ -81,6 +84,8 @@ for (const [device, width, height] of [['desktop', 1440, 930], ['mobile', 390, 8
             const rect = (await panel.boundingBox())!;
             expect(rect.x < width / 2).toBe(position.endsWith('left'));
             await expect(page.locator('.dw-sidebar')).toBeVisible({ visible: position === 'sidebar-left' });
+            await page.locator('#listing').evaluate((listing) => listing.scrollIntoView());
+            await snapshot('listing');
             await page.locator('[data-chat-close]').click();
             await expect(panel).toBeHidden();
             await page.keyboard.press('Control+k');
@@ -89,6 +94,7 @@ for (const [device, width, height] of [['desktop', 1440, 930], ['mobile', 390, 8
             await input.press('Enter');
             await expect(panel).toBeVisible();
         }
+        await expect(page.locator('[data-directory-chat]')).toHaveAttribute('data-ready', 'true');
         await snapshot('open');
         const field = page.getByRole('textbox', { name: 'Ask a question' });
         await page.locator('[data-chat-prompt]').first().click();
@@ -100,10 +106,8 @@ for (const [device, width, height] of [['desktop', 1440, 930], ['mobile', 390, 8
         await field.press('Enter');
         await expect(page.locator('[data-chat-log]')).toContainText('Compare <script>');
         await page.getByText('Two libraries', { exact: true }).first().click();
-        await expect(page).toHaveURL(/\/chat\/canvas\/?$/);
-        if (device === 'mobile' && !(await page.locator('[data-show-chat]').isVisible())) {
-            await page.locator('[data-show-canvas]').click();
-        }
+        await expect(page).toHaveURL(/\/chat\/canvas\/?(?:#preview-\d)?$/);
+        await expect(page.locator('[data-directory-chat][data-position="canvas"]')).toHaveAttribute('data-ready', 'true');
         await expect(page.getByText('Headless UI', { exact: true })).toBeVisible();
         await expect(page.getByText('Preview page', { exact: true })).toHaveCount(1);
         await snapshot('list');

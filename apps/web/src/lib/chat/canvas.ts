@@ -27,8 +27,19 @@ export function createCanvas(root: HTMLElement) {
             doc.body.replaceChildren(main);
             doc.body.removeAttribute('data-placement');
             doc.documentElement.classList.toggle('dark', document.documentElement.classList.contains('dark'));
+            // These controls need scripts or navigation. Keep their actions on the full page only.
+            main.querySelectorAll('.dw-item-actions, .dw-sticky-cta, [data-part="machine-readable"], form')
+                .forEach((control) => control.remove());
+            for (const image of main.querySelectorAll<HTMLImageElement>('.dw-logo img')) {
+                if (image.complete && !image.naturalWidth) image.remove();
+                else image.addEventListener('error', () => image.remove(), { once: true });
+            }
             // Preview navigation is deliberate. Do not follow links inside the embedded document.
-            main.querySelectorAll('a').forEach((anchor) => anchor.removeAttribute('href'));
+            main.querySelectorAll('a').forEach((anchor) => {
+                anchor.removeAttribute('href');
+                anchor.style.textDecoration = 'none';
+                anchor.style.cursor = 'default';
+            });
             main.querySelectorAll('input,button,select').forEach((control) => control.setAttribute('disabled', ''));
         });
         frame.src = path;

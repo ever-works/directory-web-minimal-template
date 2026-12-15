@@ -25,6 +25,10 @@ On listing pages, `showCategories` selects the initial sidebar layout. Use `true
 
 Visitors can open either dedicated view from Search. Press `/` or `Ctrl/⌘ K`, then type `>` to see commands. Typing normally searches directory content. Set `enabled: false` and rebuild to remove chat, including the dedicated pages. Search and browse commands remain available.
 
+![Chat beside the classic category filters and directory listing](./images/directory-chat/sidebar.png)
+
+The sample directory also shows [header commands](./images/directory-chat/commands.png), [chat on a phone](./images/directory-chat/mobile.png), [a generated shortlist](./images/directory-chat/shortlist.png) and [a directory page in the canvas](./images/directory-chat/page-preview.png).
+
 ## HTTP contract
 
 The browser posts JSON without cookies. A request looks like this.
@@ -50,6 +54,8 @@ Return a JSON object with a plain-text answer. A cursor is optional and is sent 
 Use `"canvas": { "type": "page", "path": "/categories" }` to show a directory page. Use only a public directory path. External URLs, chat pages, encoded traversal and arbitrary markup are unsupported. Hosts must allow same-origin framing for page previews. A link remains available to open the full page.
 
 The browser keeps the ten most recent completed turns in session storage for this tab, site and endpoint. Select **New conversation** to clear them. If tab storage is unavailable, the current page can still chat. Navigation to another page starts a fresh conversation in that case.
+
+The composer accepts up to 2,000 characters and times out after 45 seconds. Answers must be nonempty strings of up to 32,000 characters. Cursors can contain up to 4,096 characters. The client previews up to 20 list entries. The service should return only content a public visitor can see. A deployment that proxies this service should also limit response sizes.
 
 ## Test one placement locally
 

@@ -196,6 +196,12 @@ export function initSearchDialog(): void {
 
     input.addEventListener('keydown', (event) => {
         if (event.isComposing) return;
+        // A populated type=search otherwise consumes Escape to clear its value.
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            dialog.close();
+            return;
+        }
         if (timer !== undefined && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
             window.clearTimeout(timer);
             render();

@@ -15,12 +15,12 @@ const { settings, view, siteName, noun, category } = Astro.props;
 const canvas = view === 'canvas';
 const position = view ?? settings.position;
 const prompts = [
-    category ? `Which ` + noun + ` would you suggest for ` + category + `?` : `Which ` + noun + ` should I try first?`,
+    category ? `Which ${noun} would you suggest for ${category}?` : `Which ${noun} should I try first?`,
     'Help me compare two options'
 ];
 const Heading = view ? 'h1' : 'h2';
 ---
-<div id="directory-chat" data-directory-chat data-position={position} data-endpoint={settings.endpoint} data-site={siteName} data-pagefind-ignore>
+<div id="directory-chat" data-directory-chat data-position={position} data-endpoint={settings.endpoint} data-site={siteName} data-pagefind-ignore inert>
     {!view && (
         <button type="button" class="dw-chat-launch" data-open-chat aria-label="Open AI chat" title="Open AI chat" aria-controls="dw-conversation" aria-expanded="false">
             <Icon name="bot" />

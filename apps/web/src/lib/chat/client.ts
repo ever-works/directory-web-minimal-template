@@ -34,6 +34,7 @@ function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
     const launcher = root.querySelector<HTMLButtonElement>('[data-open-chat]');
     const dialog = root.querySelector('dialog');
     const panel = root.querySelector<HTMLElement>('.dw-conversation')!;
+    let returnFocus: HTMLElement | null = null;
     const media = matchMedia('(min-width: 72rem)');
     const docked = () => dock && media.matches;
     const setOpen = (open: boolean) => {
@@ -53,6 +54,7 @@ function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
     };
     function openChat(event: Event) {
         event.preventDefault();
+        returnFocus = event.currentTarget as HTMLElement;
         delete root.dataset['preview'];
         setOpen(true);
         field.focus();
@@ -68,7 +70,11 @@ function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
         if (event.target === dialog) setOpen(false);
     });
     dialog?.addEventListener('close', () => {
-        if (!docked() && !dialog.open) setOpen(false);
+        if (!docked() && !dialog.open) {
+            setOpen(false);
+            returnFocus?.focus();
+            returnFocus = null;
+        }
     });
     if (dock) media.addEventListener('change', () => setOpen(media.matches));
     setOpen(!!docked());
@@ -103,12 +109,18 @@ export function initChat(root: HTMLElement): void {
         if (!action) return;
         const preview = document.createElement('a');
         preview.textContent = action.type === 'list' ? action.title : 'Preview directory page';
-        preview.href = '/chat/canvas';
+        preview.href = '/chat/canvas#preview';
         if (canvas) {
             preview.addEventListener('click', (event) => {
                 event.preventDefault();
                 canvas.render(action);
                 canvas.show();
+            });
+        } else {
+            preview.addEventListener('click', () => {
+                // Identify a turn within the bounded tab history without copying question text to the URL.
+                const index = turns.slice(-10).findIndex((turn) => turn.reply === reply);
+                if (index >= 0) preview.hash = `preview-${index}`;
             });
         }
         log.append(preview);
@@ -119,7 +131,12 @@ export function initChat(root: HTMLElement): void {
         answer(turn.reply);
         if (turn.reply.canvas) previous = turn.reply.canvas;
     }
-    if (previous) canvas?.render(previous);
+    const selection = /^#preview(?:-(\d))?$/.exec(location.hash);
+    const action = selection?.[1] ? turns[Number(selection[1])]?.reply.canvas : previous;
+    if (canvas && action) {
+        canvas.render(action);
+        if (selection) canvas.show();
+    }
     welcome.hidden = !!turns.length;
     scroll.scrollTop = scroll.scrollHeight;
 
@@ -183,4 +200,6 @@ export function initChat(root: HTMLElement): void {
             }
         }
     });
+    root.inert = false;
+    root.dataset['ready'] = 'true';
 }
