@@ -50,7 +50,13 @@ function mcpEndpoint(): AstroIntegration {
 	return {
 		name: 'ever-works-mcp-endpoint',
 		hooks: {
-			'astro:config:setup': ({ injectRoute }) => {
+			'astro:route:setup': ({ route }) => {
+                if (!isISR || !(process.env['WORK_SI_SERVICE_ORIGIN'] || process.env['WORK_SI_DIRECTORY_ORIGIN'])) return;
+                if (['src/pages/llms.txt.ts', 'src/pages/llms-full.txt.ts', 'src/pages/.well-known/mcp.json.ts'].includes(route.component)) {
+                    route.prerender = false;
+                }
+            },
+            'astro:config:setup': ({ injectRoute }) => {
 				if (!isISR || process.env['MCP_ENABLED'] === 'false') return;
 				injectRoute({ pattern: '/mcp', entrypoint: new URL('./src/endpoints/mcp.ts', import.meta.url), prerender: false });
 				injectRoute({ pattern: '/a2a', entrypoint: new URL('./src/endpoints/a2a.ts', import.meta.url), prerender: false });
@@ -88,7 +94,7 @@ export default defineConfig({
 		// Auto-generate sitemap.xml. Alias taxonomy URLs (they canonicalize to /category/<id>, /tag/<id>), empty
 		// tags and the 404 page are left out; item URLs get `lastmod` from `updated_at`.
 		sitemap({
-			filter: (page) => !/\/404\/?$/.test(page),
+			filter: (page) => !/^\/(?:404|chat(?:\/canvas)?)\/?$/.test(new URL(page).pathname),
 			serialize: async (entry) => {
 				const lookup = await getSitemapLookup();
 				const path = new URL(entry.url).pathname;

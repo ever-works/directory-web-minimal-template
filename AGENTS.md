@@ -162,6 +162,8 @@ apps/web/
 
 ## Data Contracts
 
+Directory chat is opt-in. See [the configuration guide](docs/guides/directory-chat.md) and [the feature spec](.specify/features/directory-chat.md). Keep the public protocol in `packages/plugin-directory-chat` and preserve header search on sites without chat.
+
 ### Item (from `.content/data/<slug>/<slug>.yml`)
 ```typescript
 interface ItemData {

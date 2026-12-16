@@ -43,6 +43,7 @@
         "@ever-works/plugin-analytics": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
+        "fuzzysort": "^4.0.2",
         "tailwind-merge": "^3.5.0",
         "@ever-works/agent-api": "workspace:*"
     },

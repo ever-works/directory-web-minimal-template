@@ -8,6 +8,8 @@ This is a **minimal, static-rendered Astro template** for AI-generated directory
 
 ## Architecture
 
+The optional directory chat plugin validates public settings and canvas replies. See [the configuration guide](docs/guides/directory-chat.md) and [the feature spec](.specify/features/directory-chat.md). The sticky header and its search commands remain usable when chat is off.
+
 - **Framework**: Astro 6 with Vite, static rendering (`output: 'static'`), optional ISR via `@astrojs/vercel`
 - **Language**: TypeScript everywhere — no JS, no Python
 - **Monorepo**: pnpm workspaces + Turborepo

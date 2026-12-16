@@ -1,0 +1,86 @@
+---
+/** One shared conversation moves between the dock and the compact dialog. */
+import Icon from '@ever-works/ui/astro/Icon.astro';
+import type { ChatSettings } from '@ever-works/plugin-directory-chat';
+
+interface Props {
+    settings: ChatSettings;
+    view?: 'page' | 'canvas' | undefined;
+    siteName: string;
+    noun: string;
+    category?: string | undefined;
+}
+
+const { settings, view, siteName, noun, category } = Astro.props;
+const canvas = view === 'canvas';
+const position = view ?? settings.position;
+const prompts = [
+    category ? `Which ${noun} would you suggest for ${category}?` : `Which ${noun} should I try first?`,
+    'Help me compare two options'
+];
+const Heading = view ? 'h1' : 'h2';
+---
+<div id="directory-chat" data-directory-chat data-position={position} data-endpoint={settings.endpoint} data-service={settings.pins?.service} data-origin={settings.pins?.origin} data-site={siteName} data-pagefind-ignore inert>
+    {!view && (
+        <button type="button" class="dw-chat-launch" data-open-chat aria-label="Open AI chat" title="Open AI chat" aria-controls="dw-conversation" aria-expanded="false">
+            <Icon name="bot" />
+        </button>
+        <dialog class="dw-chat-dialog" aria-label="AI chat"></dialog>
+    )}
+    <section id="dw-conversation" class="dw-conversation" aria-label="Directory assistant">
+        <div class="dw-chat-head">
+            <Icon name="bot" />
+            <Heading>AI chat</Heading>
+            <button type="button" class="dw-icon-btn" data-chat-reset aria-label="New conversation" title="New conversation"><Icon name="plus" /></button>
+            {canvas ? (
+                <a class="dw-icon-btn" href="/chat" aria-label="Chat only" title="Chat only"><Icon name="maximize" /></a>
+            ) : (
+                <a class="dw-icon-btn" href="/chat/canvas" aria-label="Open chat with canvas" title="Open chat with canvas"><Icon name="sidebar" /></a>
+            )}
+            {!view && (
+                <a class="dw-icon-btn" href="/chat" aria-label="Open chat page" title="Open chat page"><Icon name="maximize" /></a>
+                <button type="button" class="dw-icon-btn" data-chat-close aria-label="Close chat" title="Close chat"><Icon name="x" /></button>
+            )}
+            {canvas && <button type="button" class="dw-btn dw-btn-outline dw-chat-switch" data-show-canvas>Canvas</button>}
+        </div>
+        <div class="dw-chat-scroll">
+            <div class="dw-chat-welcome">
+                <h2>Explore {siteName}</h2>
+                <p>Ask a question about the {noun} in this directory.</p>
+                {prompts.map((prompt) => <button type="button" data-chat-prompt>{prompt}<Icon name="arrow-right" class="dw-icon-sm" /></button>)}
+            </div>
+            <div data-chat-log role="log" aria-label="Conversation"></div>
+            <p data-chat-status role="status"></p>
+        </div>
+        <form class="dw-chat-form">
+            <div>
+                <textarea rows="2" placeholder="Ask a question" aria-label="Ask a question" required maxlength="2000"></textarea>
+                <button type="submit" class="dw-btn dw-btn-primary" aria-label="Send question" title="Send question"><Icon name="arrow-up" /></button>
+            </div>
+            <small>AI can make mistakes. Check the directory for details.</small>
+        </form>
+    </section>
+    {canvas && (
+        <section class="dw-chat-canvas" aria-label="Canvas">
+            <div class="dw-chat-head">
+                <button type="button" class="dw-btn dw-btn-outline dw-chat-switch" data-show-chat><Icon name="arrow-left" class="dw-icon-sm" />Chat</button>
+                <h2>Canvas</h2>
+                <a data-canvas-link hidden target="_blank" rel="noopener noreferrer">Open page <Icon name="external" class="dw-icon-sm" /></a>
+            </div>
+            <div data-canvas-content>
+                <div class="dw-canvas-intro">
+                    <h2>Browse alongside the chat</h2>
+                    <p>{settings.pins ? 'Ask for a shortlist to preview it here.' : 'Open a directory page here or ask for a shortlist.'}</p>
+                    {!settings.pins && <button class="dw-btn dw-btn-outline" type="button" data-browse-categories>Browse categories <Icon name="arrow-right" class="dw-icon-sm" /></button>}
+                </div>
+            </div>
+        </section>
+    )}
+</div>
+<script>
+    const host = document.querySelector<HTMLElement>('[data-directory-chat]');
+    if (host) {
+        const { initChat } = await import('../lib/chat/client');
+        await initChat(host);
+    }
+</script>
