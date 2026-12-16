@@ -11,6 +11,9 @@
  * from `/data/items/<slug>.json`) and cached per isolate for a few minutes. See `.specify/features/agent-access.md`.
  */
 
+import { hostedSummary, releaseDataset, unavailable } from '@ever-works/plugin-directory-chat/discovery';
+import { fetchManifest, releaseSettings } from '@ever-works/plugin-directory-chat/release';
+import { directoryCard } from '../lib/hosted';
 import { handleA2aRequest } from '@ever-works/agent-api/a2a';
 import { handleAgentSearchRequest } from '@ever-works/agent-api/agent-search';
 import { handleMcpRequest } from '@ever-works/agent-api/mcp';
@@ -31,6 +34,8 @@ interface AssetsBinding {
 /** Worker environment bindings. */
 export interface WorkerEnv {
     ASSETS: AssetsBinding;
+    WORK_SI_SERVICE_ORIGIN?: string;
+    WORK_SI_DIRECTORY_ORIGIN?: string;
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -49,8 +54,9 @@ async function readJson<T>(env: WorkerEnv, origin: string, path: string): Promis
  * @param origin - Request origin (used to build asset URLs)
  */
 export async function loadDatasetFromAssets(env: WorkerEnv, origin: string): Promise<AgentDataset> {
-    const [directory, items, categories, tags] = await Promise.all([
-        readJson<DirectoryInfo>(env, origin, '/data/directory.json'),
+    const directory = await readJson<DirectoryInfo>(env, origin, '/data/directory.json');
+    if ('hosted' in directory) throw new Error('Public release bindings required');
+    const [items, categories, tags] = await Promise.all([
         readJson<ItemsDocument>(env, origin, '/data/items.json'),
         readJson<CategoriesDocument>(env, origin, '/data/categories.json'),
         readJson<TagsDocument>(env, origin, '/data/tags.json')
@@ -83,7 +89,17 @@ function dataset(env: WorkerEnv, origin: string): Promise<AgentDataset> {
 export default {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(request.url);
-        const loadDataset = () => dataset(env, url.origin);
+        let pins;
+        try {
+            pins = releaseSettings(env.WORK_SI_SERVICE_ORIGIN, env.WORK_SI_DIRECTORY_ORIGIN);
+        } catch {
+            return unavailable();
+        }
+        if (pins && (url.pathname === '/llms.txt' || url.pathname === '/llms-full.txt')) {
+            return hostedSummary(pins, url.pathname === '/llms-full.txt');
+        }
+        if (pins && url.pathname === '/.well-known/mcp.json') return directoryCard(pins, false, true);
+        const loadDataset = async () => (pins ? releaseDataset(await fetchManifest(pins)) : dataset(env, url.origin));
         if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
             return handleMcpRequest(request, { loadDataset });
         }

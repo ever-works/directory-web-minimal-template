@@ -4,6 +4,9 @@
  * See `.specify/features/agent-access.md`.
  */
 
+import { releaseDataset } from '@ever-works/plugin-directory-chat/discovery';
+import { fetchManifest } from '@ever-works/plugin-directory-chat/release';
+import { directoryPins } from './hosted';
 import { createAgentDataset } from '@ever-works/agent-api';
 import type { AgentBuildOptions, AgentDataset } from '@ever-works/agent-api';
 import type { ContentData } from '@ever-works/core';
@@ -29,6 +32,8 @@ let datasetCache: { content: ContentData; dataset: AgentDataset } | null = null;
  * when the content cache hands out new content (e.g. after an ISR refresh).
  */
 export async function loadAgentDataset(): Promise<AgentDataset> {
+    const pins = directoryPins();
+    if (pins) return releaseDataset(await fetchManifest(pins));
     const site = await getSite();
     if (!datasetCache || datasetCache.content !== site.content) {
         datasetCache = { content: site.content, dataset: createAgentDataset(site.content, agentOptions(site)) };

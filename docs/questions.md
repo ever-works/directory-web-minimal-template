@@ -5,6 +5,10 @@ sidebar_label: "Questions"
 
 # Open Questions
 
+## Which service should handle public directory questions?
+
+**[DEFAULT]** The publisher chooses a public endpoint per directory. Chat stays off until the publisher enables it and supplies a valid endpoint. This works on a static host, including one where the publisher cannot run a server. See [Directory chat](guides/directory-chat.md).
+
 > Questions that need answers. Each has a `[DEFAULT]` choice that we proceed with unless overridden.
 > Owner reviews these and provides final decisions.
 
@@ -2101,3 +2105,7 @@ Cloudflare deploy job stops after 30 minutes. The deploy workflows cannot pass a
    `BUILD_CONCURRENCY` (no directory deployed by the current workflows could opt in).
 2. **Override** — **[DEFAULT] `BUILD_CONCURRENCY`**, a positive whole number; `1` gives Astro's own behaviour.
    Any other value is ignored with a warning.
+
+## Hosted directory release
+
+[DEFAULT] Use live, anonymous publication metadata only when the operator pins both service and directory origins. A static host without a request-time handler may advertise the directory address but must not freeze a revocable listing in its summary.

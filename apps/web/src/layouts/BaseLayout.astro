@@ -12,6 +12,8 @@
  * All behaviour is configured from `.works/works.yml` through `getSite()` / `resolveSiteSettings()`.
  */
 import { generateMetaTags } from '@ever-works/plugin-seo';
+import { chatFor } from '@ever-works/plugin-directory-chat';
+import DirectoryChat from '../components/DirectoryChat.astro';
 import type { PageMeta } from '@ever-works/plugin-seo';
 import ThemeScript from '@ever-works/ui/astro/ThemeScript.astro';
 import DirectoryHeader from '@ever-works/ui/astro/DirectoryHeader.astro';
@@ -24,6 +26,8 @@ import '../styles/global.css';
 import '../styles/theme.css';
 
 interface Props {
+    /** Dedicated chat routes replace the directory content with the shared conversation. */
+    chatView?: 'page' | 'canvas';
     /** Page title; `| Site name` is appended unless `fullTitle` is set */
     title: string;
     /** Use `title` as the complete `<title>` (homepage) */
@@ -53,6 +57,7 @@ interface Props {
 }
 
 const {
+    chatView,
     title,
     fullTitle = false,
     description,
@@ -71,6 +76,12 @@ const site = await getSite();
 const { content, settings } = site;
 const { config } = content;
 const siteName = config.company_name;
+const chat = chatFor(config);
+const Layout = chatView ? 'main' : 'div';
+const inlineChat = chat && (chatView || !['page', 'canvas'].includes(chat.position));
+const chatHref = inlineChat ? '#directory-chat' : chat?.position === 'canvas' ? '/chat/canvas' : '/chat';
+const categoryDefault = chat?.position.startsWith('sidebar-') ? chat.showCategories : undefined;
+const layout = categoryDefault === undefined ? settings.header.layoutDefault : categoryDefault ? 'classic' : 'grid';
 const pageTitle = fullTitle ? title : `${title} | ${siteName}`;
 const metaDesc = metaDescription(description || site.description);
 const canonical = canonicalUrl
@@ -111,7 +122,7 @@ const favicon = config.logo?.favicon;
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <ThemeScript
             theme={settings.header.themeDefault}
-            layout={settings.header.layoutDefault}
+            layout={layout}
             pagination={settings.header.paginationDefault}
             view={settings.homepage.defaultView}
         />
@@ -148,7 +159,7 @@ const favicon = config.logo?.favicon;
         {jsonLd.filter(Boolean).map((doc) => <script is:inline type="application/ld+json" set:html={doc} />)}
         <slot name="head" />
     </head>
-    <body data-component="body" data-has-sticky-cta={stickyCta ? '' : undefined}>
+    <body data-component="body" data-has-sticky-cta={stickyCta ? '' : undefined} data-placement={chatView ?? chat?.position}>
         <DirectoryHeader
             name={siteName}
             logo={config.logo}
@@ -156,17 +167,27 @@ const favicon = config.logo?.favicon;
             currentPath={Astro.url.pathname}
             itemsName={config.items_name}
             itemName={config.item_name}
-            searchEnabled={settings.header.searchEnabled}
+            searchEnabled
+            chatHref={chat ? chatHref : undefined}
             themeEnabled={settings.header.themeEnabled}
             layoutEnabled={settings.header.layoutEnabled}
             submitHref={site.submitHref ?? undefined}
         />
 
-        <main id="main-content" data-component="main" class="dw-container">
-            <slot />
-        </main>
+        <Layout id={chatView ? 'main-content' : undefined} class={inlineChat ? 'dw-chat-layout' : 'contents'}>
+            {chat && inlineChat && (
+                <DirectoryChat
+                    settings={chat}
+                    view={chatView}
+                    siteName={siteName}
+                    noun={config.items_name.toLowerCase()}
+                    category={content.categories.find((category) => category.count > 0)?.name}
+                />
+            )}
+            {!chatView && <main id="main-content" data-component="main" class="dw-container"><slot /></main>}
+        </Layout>
 
-        <DirectoryFooter
+        {!chatView && <DirectoryFooter
             name={siteName}
             logo={config.logo}
             description={site.description}
@@ -176,7 +197,7 @@ const favicon = config.logo?.favicon;
             themeSelector={settings.footer.themeSelectorEnabled}
             social={settings.social}
             newsletterUrl={settings.footer.newsletterUrl}
-        />
-        <BackToTopButton />
+        />}
+        {!chatView && <BackToTopButton />}
     </body>
 </html>

@@ -32,6 +32,8 @@ interface Props {
     currentPath: string;
     itemsName: string;
     searchEnabled?: boolean;
+    /** Optional local assistant control or standalone chat route. */
+    chatHref?: string | undefined;
     themeEnabled?: boolean;
     layoutEnabled?: boolean;
     /** Submit page URL; omit to hide the button */
@@ -47,6 +49,7 @@ const {
     currentPath,
     itemsName,
     searchEnabled = true,
+    chatHref,
     themeEnabled = true,
     layoutEnabled = true,
     submitHref,
@@ -94,6 +97,11 @@ const linkAttrs = (link: DirectoryNavLink) =>
                     <span class="dw-search-trigger-label">Search</span>
                     <span class="dw-kbd">/</span>
                 </button>
+            )}
+            {chatHref && (
+                <a class="dw-icon-btn" data-chat-trigger href={chatHref} aria-label="Open AI chat" title="Open AI chat">
+                    <Icon name="bot" />
+                </a>
             )}
             {layoutEnabled && <DisplaySettings />}
             {themeEnabled && (

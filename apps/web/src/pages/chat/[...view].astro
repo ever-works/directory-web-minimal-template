@@ -1,0 +1,14 @@
+---
+/** Emit no chat routes for sites without the plugin or a valid public endpoint. */
+import { chatFor } from '@ever-works/plugin-directory-chat';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getContent } from '../../lib/content';
+
+export async function getStaticPaths() {
+    const { config } = await getContent();
+    return chatFor(config) ? [{ params: { view: undefined } }, { params: { view: 'canvas' } }] : [];
+}
+
+const canvas = Astro.params.view === 'canvas';
+---
+<BaseLayout title={canvas ? 'Chat and canvas' : 'AI chat'} chatView={canvas ? 'canvas' : 'page'} noindex />
