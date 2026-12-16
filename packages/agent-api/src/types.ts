@@ -8,6 +8,7 @@
 
 /** Directory-level metadata (`/data/directory.json`, MCP `get_directory_info`). */
 export interface DirectoryInfo {
+    work_si_release?: string;
     version: 1;
     /** Directory name (`company_name`) */
     name: string;

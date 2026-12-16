@@ -168,7 +168,9 @@ export function mcpToolDefinitions(itemsName = 'items'): Array<Record<string, Js
 class ToolInputError extends Error {}
 
 function args(value: unknown): Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
 }
 
 function optionalString(input: Record<string, unknown>, key: string): string | undefined {
@@ -250,7 +252,8 @@ async function callTool(name: string, rawArgs: unknown, dataset: AgentDataset): 
         }
         case 'list_items': {
             const sortValue = optionalString(input, 'sort') ?? 'featured';
-            if (!SORTS.includes(sortValue as ItemSort)) throw new ToolInputError(`"sort" must be one of ${SORTS.join(', ')}`);
+            if (!SORTS.includes(sortValue as ItemSort))
+                throw new ToolInputError(`"sort" must be one of ${SORTS.join(', ')}`);
             if (input['featured'] !== undefined && typeof input['featured'] !== 'boolean') {
                 throw new ToolInputError('"featured" must be a boolean');
             }
@@ -320,7 +323,11 @@ export async function handleMcpRequest(request: Request, options: McpHandlerOpti
     }
     if (request.method !== 'POST') {
         return json(
-            { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method not allowed. POST JSON-RPC messages to this endpoint.' } },
+            {
+                jsonrpc: '2.0',
+                id: null,
+                error: { code: -32000, message: 'Method not allowed. POST JSON-RPC messages to this endpoint.' }
+            },
             405,
             { Allow: 'POST, OPTIONS' }
         );
@@ -388,7 +395,12 @@ export async function handleMcpRequest(request: Request, options: McpHandlerOpti
                 }
                 const dataset = await options.loadDataset();
                 try {
-                    const result = await callTool(name, params['arguments'], dataset);
+                    const output = await callTool(name, params['arguments'], dataset);
+                    const release = dataset.directory.work_si_release;
+                    const result =
+                        release && output && typeof output === 'object'
+                            ? { ...output, work_si_release: release }
+                            : output;
                     return rpcResult(id, {
                         content: [{ type: 'text', text: JSON.stringify(result) }],
                         structuredContent: result
