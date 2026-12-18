@@ -65,13 +65,12 @@ const analyticsConfig = contentData._analytics as ResolvedAnalyticsConfig | unde
         {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
         {config.logo?.favicon && <link rel="icon" href={config.logo.favicon} />}
 
-        <!-- Prevent flash of wrong theme (dark is default) -->
+        <!-- Before first paint: a stored choice wins, otherwise follow the system (same rule as the ThemeToggle island). -->
         <script is:inline>
             (function() {
                 var stored = localStorage.getItem('theme-preference');
-                if (stored === 'light') {
-                    document.documentElement.classList.remove('dark');
-                }
+                var dark = stored === 'dark' || (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', dark);
             })();
         </script>
 
