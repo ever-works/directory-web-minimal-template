@@ -3,6 +3,10 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-20 — Hosted directory citations
+
+The [directory chat plugin](guides/directory-chat.md) now rejects uncited hosted answers unless the service explicitly reports insufficient evidence. The no-evidence response displays no preview.
+
 ## 2026-12-15 — Directory chat and header commands
 
 The header now offers quick search and commands on every directory page. The optional [directory chat plugin](guides/directory-chat.md) adds two sidebar positions, two corner launchers and dedicated chat and canvas pages. It requires a public endpoint and an explicit opt-in. The template keeps the existing listing views and uses their category controls.
