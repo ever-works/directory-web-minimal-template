@@ -67,6 +67,8 @@ For a public Work SI directory, configure `aiChat.enabled: true`, `connection: w
 
 The service must support anonymous CORS for that exact directory origin. It returns an approved publication at `GET /api/work-si/manifest` with `origin`, `work_si_release` and `sources`. Each source has a slug, title, description, item path and digest. An answer must name that release and carry a `claims` array matching its sources by slug, item path and digest. A no-result answer can have empty claims and no preview. The template checks the current release before continuing and again before showing results. Withdrawal, malformed data or service failure blocks hosted content. The directory and local search remain usable.
 
+When the service finds no evidence, return `claims: []` and the exact answer `The published directory does not have enough evidence to answer this question.` The directory ignores any preview in this case. All other hosted answers require at least one valid citation.
+
 ### Deploy and test a hosted directory
 
 Use HTTPS for both origins. Literal loopback origins are supported for local testing. The browser sends the service only a question, locale and optional continuation cursor. Hosted chat checks the current release again before restoring tab history. The canvas displays the approved title and description. Open a source link to visit its ordinary local page.
