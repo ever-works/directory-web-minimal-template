@@ -201,4 +201,16 @@ The handler itself is framework-free (`packages/agent-api`): `handleMcpRequest(r
 
 A publisher can bind anonymous answers, source links, item previews, agent tools and directory summaries to one approved publication. Only the operator's two origin settings enable hosted discovery. A visitor sends a question explicitly. Show plain-text local source links beside the answer, even outside the canvas. A changed or unavailable release clears stale turns, previews and continuation state. A missing, foreign or mismatched claim blocks the hosted answer. A valid abstention may have no sources. Directory browsing and ordinary search remain usable during an outage.
 
+### Hosted agent search
+
+In hosted mode every search response uses `Cache-Control: no-store`, including errors, preflight
+and empty results. A successful response identifies the publication in `X-Work-SI-Release` and
+the Markdown `work_si_release` line. HEAD carries the same headers without a body. Each result
+uses the approved title, description and public page link. Omit links to independently published
+metadata. An unavailable or missing publication returns 503 without loading the local catalog.
+
+The Worker and the server route pass the hosted setting before validating a query. Check the release
+identifier in the loaded dataset, render its approved public fields and preserve ordinary local search.
+Exercise release changes, withdrawal, HEAD, no matches and invalid requests.
+
 An unconfigured installation keeps its existing directory content, custom chat and discovery routes. Test wrong origins, forged paths and digests, withdrawal during an answer, stale cursors, public tool parity, desktop and narrow screens.

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     buildAgentSearchMeta,
     handleAgentSearchRequest,
@@ -36,6 +36,7 @@ describe('/.well-known/search', () => {
     it('answers Markdown with page, website, Markdown-twin and JSON links', async () => {
         const response = await search('?q=hubspot');
         expect(response.status).toBe(200);
+        expect(response.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=900');
         expect(response.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
         expect(response.headers.get('access-control-allow-origin')).toBe('*');
         const body = await response.text();
@@ -89,5 +90,92 @@ describe('/.well-known/search', () => {
         expect([searchLimit(null), searchLimit('x'), searchLimit('0'), searchLimit('99'), searchLimit('3.7')]).toEqual([
             10, 10, 1, 50, 3
         ]);
+    });
+});
+
+describe('hosted agent search', () => {
+    const local = dataset;
+    const url = SITE + '/.well-known/search';
+    const endpoint = (q = 'hubspot', method = 'GET') => new Request(url + '?q=' + q, { method });
+    const first = '00000000-0000-4000-8000-000000000001';
+    const next = '00000000-0000-4000-8000-000000000002';
+    const release = (id: string) => ({
+        ...local,
+        directory: { ...local.directory, work_si_release: id },
+        items: local.items.map((row) => ({ ...row, description: 'Public [text](https://other.example) <em>' }))
+    });
+    const request = (req: Request, loadDataset: () => Promise<typeof local>, hosted = true) =>
+        handleAgentSearchRequest(req, { loadDataset, hosted });
+
+    it('identifies each release and omits independently published details', async () => {
+        let current = first;
+        const loadDataset = () => Promise.resolve(release(current));
+        const res = await request(endpoint(), loadDataset);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('x-work-si-release')).toBe(first);
+        expect(res.headers.get('access-control-expose-headers')).toBe('X-Work-SI-Release');
+        const text = await res.text();
+        expect(text).toContain('work_si_release: ' + first);
+        expect(text).toContain('[HubSpot CRM](' + SITE + '/item/hubspot)');
+        expect(text).toContain('Public \\[text\\]\\(https://other.example\\) \\<em\\>');
+        expect(text).not.toMatch(/Website:|Details:|Categories:|\.md\b|\/data\/|llms\.txt/);
+
+        current = next;
+        const head = await request(endpoint('hubspot', 'HEAD'), loadDataset);
+        expect(head.status).toBe(200);
+        expect(head.headers.get('cache-control')).toBe('no-store');
+        expect(head.headers.get('x-work-si-release')).toBe(next);
+        expect(await head.text()).toBe('');
+        const empty = await request(endpoint('-'), loadDataset, false);
+        expect(empty.status).toBe(200);
+        expect(empty.headers.get('cache-control')).toBe('no-store');
+        expect(empty.headers.get('x-work-si-release')).toBe(next);
+        const body = await empty.text();
+        expect(body).toContain('work_si_release: ' + next);
+        expect(body).toContain('No tools in ');
+        expect(body).not.toMatch(/\/data\/|## 1\./);
+    });
+
+    it('never caches early returns or reads a dataset for them', async () => {
+        let calls = 0;
+        const loadDataset = () => {
+            calls++;
+            return Promise.resolve(release(first));
+        };
+        for (const [method, status] of [
+            ['GET', 400],
+            ['HEAD', 400],
+            ['POST', 405],
+            ['OPTIONS', 204]
+        ] as const) {
+            const response = await request(endpoint('', method), loadDataset);
+            expect(response.status).toBe(status);
+            expect(response.headers.get('cache-control')).toBe('no-store');
+            expect(response.headers.get('x-work-si-release')).toBe(null);
+        }
+        expect(calls).toBe(0);
+    });
+
+    it('refuses unavailable releases and local fallback without emitting provider details', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const offline = () => Promise.reject(new Error('synthetic-provider-path'));
+            for (const loadDataset of [offline, () => Promise.resolve(local)]) {
+                const res = await request(endpoint(), loadDataset);
+                expect(res.status).toBe(503);
+                expect(res.headers.get('cache-control')).toBe('no-store');
+                expect(res.headers.get('x-work-si-release')).toBe(null);
+                expect(await res.text()).not.toMatch(/synthetic-provider-path|HubSpot CRM/);
+            }
+            const head = await request(endpoint('hubspot', 'HEAD'), offline);
+            expect(head.status).toBe(503);
+            expect(head.headers.get('cache-control')).toBe('no-store');
+            expect(await head.text()).toBe('');
+            expect((await request(endpoint(), offline, false)).status).toBe(500);
+            expect(log.mock.calls.flat().map(String).join(' ')).not.toMatch(/synthetic-provider-path/);
+        } finally {
+            log.mockRestore();
+        }
     });
 });

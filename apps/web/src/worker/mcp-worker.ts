@@ -89,25 +89,32 @@ function dataset(env: WorkerEnv, origin: string): Promise<AgentDataset> {
 export default {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(request.url);
-        let pins;
+        const search = url.pathname === '/.well-known/search';
+        const hosted = Boolean(env.WORK_SI_SERVICE_ORIGIN || env.WORK_SI_DIRECTORY_ORIGIN);
+        let pins: ReturnType<typeof releaseSettings>;
         try {
             pins = releaseSettings(env.WORK_SI_SERVICE_ORIGIN, env.WORK_SI_DIRECTORY_ORIGIN);
         } catch {
-            return unavailable();
+            // Search handles HEAD and preflight before loading data, even on a partial binding.
+            if (!search) return unavailable();
         }
         if (pins && (url.pathname === '/llms.txt' || url.pathname === '/llms-full.txt')) {
             return hostedSummary(pins, url.pathname === '/llms-full.txt');
         }
         if (pins && url.pathname === '/.well-known/mcp.json') return directoryCard(pins, false, true);
-        const loadDataset = async () => (pins ? releaseDataset(await fetchManifest(pins)) : dataset(env, url.origin));
+        const loadDataset = async () => {
+            if (pins) return releaseDataset(await fetchManifest(pins));
+            if (hosted) throw new Error('Public release bindings required');
+            return dataset(env, url.origin);
+        };
         if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
             return handleMcpRequest(request, { loadDataset });
         }
         if (url.pathname === '/a2a' || url.pathname === '/a2a/') {
             return handleA2aRequest(request, { loadDataset });
         }
-        if (url.pathname === '/.well-known/search') {
-            return handleAgentSearchRequest(request, { loadDataset });
+        if (search) {
+            return handleAgentSearchRequest(request, { loadDataset, hosted });
         }
         return env.ASSETS.fetch(request);
     }

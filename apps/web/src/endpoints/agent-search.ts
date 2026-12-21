@@ -9,4 +9,8 @@ import { loadAgentDataset } from '../lib/agent';
 
 export const prerender = false;
 
-export const ALL: APIRoute = ({ request }) => handleAgentSearchRequest(request, { loadDataset: loadAgentDataset });
+export const ALL: APIRoute = ({ request }) =>
+    handleAgentSearchRequest(request, {
+        loadDataset: loadAgentDataset,
+        hosted: Boolean(process.env['WORK_SI_SERVICE_ORIGIN'] || process.env['WORK_SI_DIRECTORY_ORIGIN'])
+    });
