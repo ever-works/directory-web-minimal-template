@@ -19,6 +19,46 @@ const claim = { source: record.slug, path: record.path, digest: record.digest };
 const reply = { answer: 'Try Calendar.', work_si_release: manifest.work_si_release, claims: [claim], cursor: 'next' };
 
 describe('public release boundaries', () => {
+    it('keeps bounded public description spans across JSON round trips and accepts older claims', () => {
+        const source = { ...record, description: 'Plan 🌍 now.' };
+        const published = { ...manifest, sources: [source] };
+        const span = { field: 'description', start: 5, end: 7 };
+        const quoted = { ...reply, claims: [{ ...claim, span: { ...span, metadata: 'ignored' } }] };
+        const result = readHostedReply(quoted, published);
+        assert.deepEqual(result.claims, [{ ...claim, span }]);
+        assert.deepEqual(readHostedReply(JSON.parse(JSON.stringify(result)), published).claims, result.claims);
+        assert.deepEqual(readHostedReply(reply, published).claims, [claim]);
+        const entire = { field: 'description', start: 0, end: source.description.length };
+        const whole = { ...reply, claims: [{ ...claim, span: entire }] };
+        assert.deepEqual(readHostedReply(whole, published).claims, whole.claims);
+    });
+
+    it('rejects invalid offsets on any cited row, including a split UTF-16 pair', () => {
+        const row = { ...record, slug: 'next', path: '/item/next', description: '🌍x', digest: 'e'.repeat(64) };
+        const published = { ...manifest, sources: [record, row] };
+        const cited = { source: row.slug, path: row.path, digest: row.digest };
+        const valid = { field: 'description', start: 0, end: 2 };
+        for (const span of [
+            null,
+            [],
+            {},
+            { ...valid, field: 'title' },
+            { ...valid, start: -1 },
+            { ...valid, start: 1 },
+            { ...valid, end: 1 },
+            { ...valid, start: 2 },
+            { ...valid, start: 3 },
+            { ...valid, end: 4 },
+            { ...valid, end: 2.5 },
+            { ...valid, start: '0' }
+        ]) {
+            const invalid = { ...reply, claims: [claim, { ...cited, span }] };
+            assert.throws(() => readHostedReply(invalid, published), /span/);
+        }
+        const selected = [{ ...cited, span: valid }, claim];
+        assert.deepEqual(readHostedReply({ ...reply, claims: selected }, published).claims, selected);
+    });
+
     it('requires independently pinned origins and rejects duplicates and unsafe paths', () => {
         assert.equal(releaseSettings(), undefined);
         assert.deepEqual(releaseSettings(service, origin), pins);

@@ -69,12 +69,24 @@ The service must support anonymous CORS for that exact directory origin. It retu
 
 ### Deploy and test a hosted directory
 
+A citation can include a `span` with `field` set to `description` and integer `start` and `end` offsets. The range includes `start` and excludes `end`, measured in UTF-16 code units. It identifies relevant context and can cover the entire approved description. Invalid ranges block the answer. Older services can omit this field.
+
 Use HTTPS for both origins. Literal loopback origins are supported for local testing. The browser sends the service only a question, locale and optional continuation cursor. Hosted chat checks the current release again before restoring tab history. The canvas displays the approved title and description. Open a source link to visit its ordinary local page.
 
 - For an Astro server deployment, supply both origins at build time and runtime. The summary and server card routes run on demand. Leave `MCP_ENABLED=false` in place if tools should remain disabled.
 - A purely static build cannot check revocation. Its two summaries link to the directory without embedding any items, and its card reports tools unavailable. Existing public pages and the static read API still use the local public directory. Keep private records out of the site content.
 - For a static deployment with a Worker, pass both origins to the build and the Worker. Route `/llms.txt`, `/llms-full.txt` and `/.well-known/mcp.json` through the Worker before static assets, alongside the usual `/mcp` route. Without these extra routes the text files and card retain the static fallback. A hosted build without Worker bindings rejects tool reads.
-- Bypass CDN caching on these routes and purge any previously cached summaries when changing modes. A failed manifest check returns an unavailable response and never falls back to local search results.
+- On a hosted Worker, also route `/.well-known/agent-card.json` and `/.well-known/agent.json` before static assets, alongside `/a2a`. A hosted static build emits neither alias. The Worker and Astro server read the current publication on every card request and return its identifier in `X-Work-SI-Release`. Both aliases disable caching on ordinary and hosted builds. Purge old cards when switching modes.
+- Both A2A versions identify the hosted publication in the Markdown and optional JSON parts of each answer, including help and empty results. A failed lookup returns a generic JSON-RPC error.
+- Route `/.well-known/search` through the same Worker or the Astro server. Each successful hosted search names the publication in `X-Work-SI-Release` and in the Markdown `work_si_release` line, even when there are no matches. HEAD returns only headers. Results include the approved title, description and public page link. All hosted search responses carry `Cache-Control: no-store`. An unavailable publication returns 503.
+- Bypass CDN caching on these routes and purge any previously cached summaries and search results when changing modes. A failed manifest check returns an unavailable response and never falls back to local search results.
+
+When moving an existing static site to hosted access, publish the generated `/data/directory.json`
+with the rest of the build. A Worker without both origin settings checks this file before reusing
+a local catalog. A hosted marker or an unavailable file stops that read, even while the old item
+list is still cached. Purge prior cached responses at the edge when changing modes.
+
+Run `pnpm --filter @ever-works/web-e2e exec playwright test --config playwright.hosted-search.config.ts` to check Worker discovery, search, replacement and withdrawal against a local test publication.
 
 Run `E2E_HOSTED_CHAT_FIXTURE=true CHAT_POSITION=canvas pnpm --filter @ever-works/web-e2e test:chat` to check a release change and revocation with mocked public records. The test makes no model requests.
 

@@ -162,7 +162,7 @@ somewhere; featured items get `+0.5`; ties sort by name.
   `-32600` (HTTP 400); a message without an `id` member is a notification → 202 with no body, while `"id": null`
   is a request and gets its response; `GET` → 405; `OPTIONS` → 204 with CORS (`A2A-Version` allowed).
 - **Card hosting**: on Cloudflare and Netlify static deploys `apps/web/public/_headers` gives both card paths CORS `*`
-  and the read API's `Cache-Control`, as the full template's card route does. Vercel ignores `_headers`, so
+  and `Cache-Control: no-store` on all builds so a mode change cannot reuse a card. Vercel ignores `_headers`, so
   `apps/web/vercel.json` carries the same rules in its `headers` block; `apps/web/scripts/vercel-headers.test.ts`
   keeps the two files the same rule for rule.
 
@@ -200,5 +200,37 @@ The handler itself is framework-free (`packages/agent-api`): `handleMcpRequest(r
 ## Optional hosted public releases
 
 A publisher can bind anonymous answers, source links, item previews, agent tools and directory summaries to one approved publication. Only the operator's two origin settings enable hosted discovery. A visitor sends a question explicitly. Show plain-text local source links beside the answer, even outside the canvas. A changed or unavailable release clears stale turns, previews and continuation state. A missing, foreign or mismatched claim blocks the hosted answer. A valid abstention may have no sources. Directory browsing and ordinary search remain usable during an outage.
+
+### Hosted agent search
+
+When agent endpoints are enabled, `get_directory_info` advertises the approved origin's A2A,
+Agent Card and search URLs alongside MCP. The Worker and Astro server serve both card aliases
+from the current publication. Include its identifier in `X-Work-SI-Release` and advertise only
+skills supported by public titles, descriptions and page links. No card is built into a hosted
+static site. Disabled endpoints have no card. A failed manifest check returns 503.
+If a hosted Astro build loses its runtime origin settings, fail closed for the agent dataset,
+cards and summaries. Never serve local records in place of a hosted publication.
+
+Before using cached local content, the Worker checks the current `/data/directory.json`
+through its static asset binding. If a hosted marker appears after the catalog has been
+cached, an agent request without both origin settings must fail. Return 503 on a hosted search.
+Missing or unreadable
+directory metadata also prevents reuse. Local item and taxonomy data stay cached while
+the binding, origin and directory remain unchanged.
+
+Both A2A versions identify hosted publications with one `work_si_release` line in the text
+and the same field on the JSON result when requested. This includes help, empty lists and missing
+items. Hosted help omits independent catalog links. A failed read returns a generic JSON-RPC
+error without exposing upstream details. All responses disable caching.
+
+In hosted mode every search response uses `Cache-Control: no-store`, including errors, preflight
+and empty results. A successful response identifies the publication in `X-Work-SI-Release` and
+the Markdown `work_si_release` line. HEAD carries the same headers without a body. Each result
+uses the approved title, description and public page link. Omit links to independently published
+metadata. An unavailable or missing publication returns 503 without loading the local catalog.
+
+The Worker and the server route pass the hosted setting before validating a query. Check the release
+identifier in the loaded dataset, render its approved public fields and preserve ordinary local search.
+Exercise release changes, withdrawal, HEAD, no matches and invalid requests.
 
 An unconfigured installation keeps its existing directory content, custom chat and discovery routes. Test wrong origins, forged paths and digests, withdrawal during an answer, stale cursors, public tool parity, desktop and narrow screens.

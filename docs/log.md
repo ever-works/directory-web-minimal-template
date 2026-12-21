@@ -3,6 +3,14 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-21 — Hosted citations
+
+[Directory chat](guides/directory-chat.md#optional-hosted-discovery) checks optional citation offsets against each public description before displaying a reply or restoring tab history. Earlier replies can omit offsets.
+
+## 2026-12-21 — Hosted agent search
+
+[Hosted search](guides/directory-chat.md#optional-hosted-discovery) now identifies the approved publication, limits links to public pages and disables caching on the Worker and Astro server. A missing publication stops the search. Local directory search keeps its cache policy. Both A2A message formats name the release in text and optional JSON replies. Hosted directory information now advertises search and both agent protocols when enabled. Hosted Agent Cards require a current publication. Both card URLs disable caching on all builds. The Worker rechecks the directory marker before using a cached local catalog ([#107](https://github.com/ever-works/directory-web-minimal-template/pull/107)).
+
 ## 2026-12-15 — Directory chat and header commands
 
 The header now offers quick search and commands on every directory page. The optional [directory chat plugin](guides/directory-chat.md) adds two sidebar positions, two corner launchers and dedicated chat and canvas pages. It requires a public endpoint and an explicit opt-in. The template keeps the existing listing views and uses their category controls.

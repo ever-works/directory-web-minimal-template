@@ -54,14 +54,14 @@
             "source": "/.well-known/agent-card.json",
             "headers": [
                 { "key": "Access-Control-Allow-Origin", "value": "*" },
-                { "key": "Cache-Control", "value": "public, max-age=300, s-maxage=900" }
+                { "key": "Cache-Control", "value": "no-store" }
             ]
         },
         {
             "source": "/.well-known/agent.json",
             "headers": [
                 { "key": "Access-Control-Allow-Origin", "value": "*" },
-                { "key": "Cache-Control", "value": "public, max-age=300, s-maxage=900" }
+                { "key": "Cache-Control", "value": "no-store" }
             ]
         },
         {
