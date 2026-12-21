@@ -197,8 +197,15 @@ export interface AgentSearchHandlerOptions {
     hosted?: boolean;
 }
 
+// The static directory can reveal a hosted deployment even when both runtime bindings are gone.
+export class HostedPublicationRequired extends Error {
+    constructor() {
+        super('Public release required');
+    }
+}
+
 function releaseHeaders(release: string | undefined, hosted: boolean): Record<string, string> {
-    if (hosted && !release) throw new Error('Public release required');
+    if (hosted && !release) throw new HostedPublicationRequired();
     if (!release) return {};
     return {
         'Cache-Control': 'no-store',
@@ -249,14 +256,17 @@ export async function handleAgentSearchRequest(
             searchLimit(params.get('limit'))
         );
         return markdownResponse(renderAgentSearchMarkdown(dataset.directory, result), 200, method, headers);
-    } catch {
+    } catch (error) {
+        const publicationFailed = hosted || error instanceof HostedPublicationRequired;
         // Log a fixed signal only. Loader errors can include internal URLs and file paths.
         console.error(
-            hosted ? '[agent-search] Hosted publication unavailable' : '[agent-search] Local catalog unavailable'
+            publicationFailed
+                ? '[agent-search] Hosted publication unavailable'
+                : '[agent-search] Local catalog unavailable'
         );
         return markdownResponse(
             '# Error\n\nThe directory data could not be read. Try again later.\n',
-            hosted ? 503 : 500,
+            publicationFailed ? 503 : 500,
             method,
             {
                 'Cache-Control': 'no-store'

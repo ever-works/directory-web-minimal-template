@@ -79,6 +79,11 @@ Use HTTPS for both origins. Literal loopback origins are supported for local tes
 - Route `/.well-known/search` through the same Worker or the Astro server. Each successful hosted search names the publication in `X-Work-SI-Release` and in the Markdown `work_si_release` line, even when there are no matches. HEAD returns only headers. Results include the approved title, description and public page link. All hosted search responses carry `Cache-Control: no-store`. An unavailable publication returns 503.
 - Bypass CDN caching on these routes and purge any previously cached summaries and search results when changing modes. A failed manifest check returns an unavailable response and never falls back to local search results.
 
+When moving an existing static site to hosted access, publish the generated `/data/directory.json`
+with the rest of the build. A Worker without both origin settings checks this file before reusing
+a local catalog. A hosted marker or an unavailable file stops that read, even while the old item
+list is still cached. Purge prior cached responses at the edge when changing modes.
+
 Run `pnpm --filter @ever-works/web-e2e exec playwright test --config playwright.hosted-search.config.ts` to check Worker discovery, search, replacement and withdrawal against a local test publication.
 
 Run `E2E_HOSTED_CHAT_FIXTURE=true CHAT_POSITION=canvas pnpm --filter @ever-works/web-e2e test:chat` to check a release change and revocation with mocked public records. The test makes no model requests.

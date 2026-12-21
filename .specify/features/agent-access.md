@@ -211,6 +211,13 @@ static site. Disabled endpoints have no card. A failed manifest check returns 50
 If a hosted Astro build loses its runtime origin settings, fail closed for the agent dataset,
 cards and summaries. Never serve local records in place of a hosted publication.
 
+Before using cached local content, the Worker checks the current `/data/directory.json`
+through its static asset binding. If a hosted marker appears after the catalog has been
+cached, an agent request without both origin settings must fail. Return 503 on a hosted search.
+Missing or unreadable
+directory metadata also prevents reuse. Local item and taxonomy data stay cached while
+the binding, origin and directory remain unchanged.
+
 Both A2A versions identify hosted publications with one `work_si_release` line in the text
 and the same field on the JSON result when requested. This includes help, empty lists and missing
 items. Hosted help omits independent catalog links. A failed read returns a generic JSON-RPC

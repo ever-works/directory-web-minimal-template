@@ -16,7 +16,7 @@ import { hostedSummary, releaseDataset, unavailable } from '@ever-works/plugin-d
 import { fetchManifest, releaseSettings, type PublicPins } from '@ever-works/plugin-directory-chat/release';
 import { directoryAgentCard, directoryCard } from '../lib/hosted';
 import { handleA2aRequest } from '@ever-works/agent-api/a2a';
-import { handleAgentSearchRequest } from '@ever-works/agent-api/agent-search';
+import { handleAgentSearchRequest, HostedPublicationRequired } from '@ever-works/agent-api/agent-search';
 import { handleMcpRequest } from '@ever-works/agent-api/mcp';
 import type {
     AgentDataset,
@@ -41,7 +41,14 @@ export interface WorkerEnv {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-let cached: { origin: string; at: number; dataset: Promise<AgentDataset> } | null = null;
+interface LocalCache {
+    assets: AssetsBinding;
+    origin: string;
+    directory: string;
+    at: number;
+    dataset: Promise<AgentDataset>;
+}
+let cached: LocalCache | null = null;
 
 async function readJson<T>(env: WorkerEnv, origin: string, path: string): Promise<T> {
     const response = await env.ASSETS.fetch(new Request(new URL(path, origin)));
@@ -56,8 +63,17 @@ async function readJson<T>(env: WorkerEnv, origin: string, path: string): Promis
  * @param origin - Request origin (used to build asset URLs)
  */
 export async function loadDatasetFromAssets(env: WorkerEnv, origin: string): Promise<AgentDataset> {
+    return localDataset(env, origin, await localDirectory(env, origin));
+}
+
+async function localDirectory(env: WorkerEnv, origin: string): Promise<DirectoryInfo> {
     const directory = await readJson<DirectoryInfo>(env, origin, '/data/directory.json');
-    if ('hosted' in directory) throw new Error('Public release bindings required');
+    if ('hosted' in directory || 'work_si_release' in directory) throw new HostedPublicationRequired();
+    if (directory.version !== 1) throw new Error('Local directory unavailable');
+    return directory;
+}
+
+async function localDataset(env: WorkerEnv, origin: string, directory: DirectoryInfo): Promise<AgentDataset> {
     const [items, categories, tags] = await Promise.all([
         readJson<ItemsDocument>(env, origin, '/data/items.json'),
         readJson<CategoriesDocument>(env, origin, '/data/categories.json'),
@@ -76,11 +92,23 @@ export async function loadDatasetFromAssets(env: WorkerEnv, origin: string): Pro
     };
 }
 
-function dataset(env: WorkerEnv, origin: string): Promise<AgentDataset> {
+async function dataset(env: WorkerEnv, origin: string): Promise<AgentDataset> {
+    // Bindings can disappear between requests. A warm isolate must still honor a hosted replacement.
+    const directory = await localDirectory(env, origin).catch((error: unknown) => {
+        if (cached?.origin === origin && cached.assets === env.ASSETS) cached = null;
+        throw error;
+    });
+    const key = JSON.stringify(directory);
     const now = Date.now();
-    if (!cached || cached.origin !== origin || now - cached.at > CACHE_TTL_MS) {
-        const promise = loadDatasetFromAssets(env, origin);
-        cached = { origin, at: now, dataset: promise };
+    if (
+        !cached ||
+        cached.assets !== env.ASSETS ||
+        cached.origin !== origin ||
+        cached.directory !== key ||
+        now - cached.at > CACHE_TTL_MS
+    ) {
+        const promise = localDataset(env, origin, directory);
+        cached = { assets: env.ASSETS, origin, directory: key, at: now, dataset: promise };
         promise.catch(() => {
             if (cached?.dataset === promise) cached = null;
         });

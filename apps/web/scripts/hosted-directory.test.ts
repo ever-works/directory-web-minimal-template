@@ -133,6 +133,75 @@ describe('the hosted directory worker', () => {
         expect(asset).toHaveBeenCalledOnce();
     });
 
+    it('rechecks static publication mode on a warm cache before search, A2A or MCP', async () => {
+        const { directory, items } = releaseDataset({ origin, work_si_release: release, sources: [source] });
+        let mode: 'local' | 'hosted' | 'unavailable' = 'local';
+        let reads = 0;
+        const fetch = vi.fn(async (request: Request) => {
+            const path = new URL(request.url).pathname;
+            if (path === '/data/directory.json') {
+                if (mode === 'unavailable') return new Response(null, { status: 404 });
+                return Response.json({
+                    ...directory,
+                    work_si_release: undefined,
+                    hosted: mode === 'hosted' || undefined
+                });
+            }
+            if (path === '/data/items.json') {
+                reads++;
+                return Response.json({ items: items.map((item) => ({ ...item, work_si_release: undefined })) });
+            }
+            if (path === '/data/categories.json') return Response.json({ categories: [] });
+            if (path === '/data/tags.json') return Response.json({ tags: [] });
+            throw new Error('Unexpected asset read');
+        });
+        const bindings = { ASSETS: { fetch } };
+        const search = () => worker.fetch(new Request(origin + '/.well-known/search?q=Calendar'), bindings);
+        for (let i = 0; i < 2; i++) {
+            const local = await search();
+            expect(local.status).toBe(200);
+            expect(await local.text()).toContain(source.description);
+        }
+        expect(reads).toBe(1);
+
+        mode = 'hosted';
+        const result = await search();
+        expect(result.status).toBe(503);
+        expect(result.headers.get('Cache-Control')).toBe('no-store');
+        expect(await result.text()).not.toContain(source.description);
+        for (const [route, method, params] of [
+            ['/mcp', 'tools/call', { name: 'list_items' }],
+            [
+                '/a2a',
+                'message/send',
+                {
+                    message: {
+                        role: 'user',
+                        kind: 'message',
+                        messageId: 'synthetic',
+                        parts: [{ kind: 'text', text: 'Calendar' }]
+                    }
+                }
+            ]
+        ] as const) {
+            const response = await worker.fetch(
+                new Request(origin + route, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+                    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+                }),
+                bindings
+            );
+            expect(await response.json()).toHaveProperty('error');
+        }
+        mode = 'unavailable';
+        expect((await search()).ok).toBe(false);
+        expect(reads).toBe(1);
+        mode = 'local';
+        expect((await search()).status).toBe(200);
+        expect(reads).toBe(2);
+    });
+
     it('does not load item files if a hosted build lost its Worker bindings', async () => {
         const assets = vi.fn(async () => Response.json({ hosted: true }));
         const response = await worker.fetch(
