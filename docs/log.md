@@ -5,7 +5,7 @@ sidebar_label: "Change Log"
 
 ## 2026-12-21 — Hosted agent search
 
-[Hosted search](guides/directory-chat.md#optional-hosted-discovery) now identifies the approved publication, limits links to public pages and disables caching on the Worker and Astro server. A missing publication stops the search. Local directory search keeps its cache policy. Both A2A message formats name the release in text and optional JSON replies ([#107](https://github.com/ever-works/directory-web-minimal-template/pull/107)).
+[Hosted search](guides/directory-chat.md#optional-hosted-discovery) now identifies the approved publication, limits links to public pages and disables caching on the Worker and Astro server. A missing publication stops the search. Local directory search keeps its cache policy. Both A2A message formats name the release in text and optional JSON replies. Hosted directory information now advertises search and both agent protocols when enabled. Hosted Agent Cards require a current publication. Both card URLs disable caching on all builds ([#107](https://github.com/ever-works/directory-web-minimal-template/pull/107)).
 
 ## 2026-12-15 — Directory chat and header commands
 

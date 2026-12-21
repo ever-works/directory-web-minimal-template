@@ -4,7 +4,8 @@
  * The Worker is configured with `assets.run_worker_first: ["/mcp", "/mcp/*", "/a2a", "/.well-known/search"]`, so it
  * only runs for the agent endpoints — MCP (`/mcp`), the A2A agent (`/a2a`) and the agent search
  * (`/.well-known/search`): every other request is served straight from Workers Static Assets (no Worker invocation,
- * no cost).
+ * no cost). A hosted deployment must also send the live summaries and discovery cards to this Worker before
+ * static assets. See the hosted deployment guide in docs/guides/directory-chat.md.
  *
  * The agent dataset is read from the site's own static read API through the `ASSETS` binding
  * (`/data/directory.json`, `/data/items.json`, `/data/categories.json`, `/data/tags.json`; item details on demand
@@ -12,8 +13,8 @@
  */
 
 import { hostedSummary, releaseDataset, unavailable } from '@ever-works/plugin-directory-chat/discovery';
-import { fetchManifest, releaseSettings } from '@ever-works/plugin-directory-chat/release';
-import { directoryCard } from '../lib/hosted';
+import { fetchManifest, releaseSettings, type PublicPins } from '@ever-works/plugin-directory-chat/release';
+import { directoryAgentCard, directoryCard } from '../lib/hosted';
 import { handleA2aRequest } from '@ever-works/agent-api/a2a';
 import { handleAgentSearchRequest } from '@ever-works/agent-api/agent-search';
 import { handleMcpRequest } from '@ever-works/agent-api/mcp';
@@ -34,6 +35,7 @@ interface AssetsBinding {
 /** Worker environment bindings. */
 export interface WorkerEnv {
     ASSETS: AssetsBinding;
+    MCP_ENABLED?: string;
     WORK_SI_SERVICE_ORIGIN?: string;
     WORK_SI_DIRECTORY_ORIGIN?: string;
 }
@@ -86,9 +88,28 @@ function dataset(env: WorkerEnv, origin: string): Promise<AgentDataset> {
     return cached.dataset;
 }
 
+const agentCards = new Set(['/.well-known/agent-card.json', '/.well-known/agent.json']);
+const agentRoutes = new Set(['/mcp', '/mcp/', '/a2a', '/a2a/', '/.well-known/search', ...agentCards]);
+
+function discovery(path: string, pins: PublicPins, enabled: boolean) {
+    if (path === '/llms.txt' || path === '/llms-full.txt') {
+        return hostedSummary(pins, path === '/llms-full.txt', false, enabled);
+    }
+    if (path === '/.well-known/mcp.json') return directoryCard(pins, false, enabled);
+    if (agentCards.has(path)) return directoryAgentCard(pins, false, enabled);
+    return;
+}
+
 export default {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(request.url);
+        const enabled = env.MCP_ENABLED !== 'false';
+        if (!enabled && agentRoutes.has(url.pathname)) {
+            return new Response(null, {
+                status: 404,
+                headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }
+            });
+        }
         const search = url.pathname === '/.well-known/search';
         const hosted = Boolean(env.WORK_SI_SERVICE_ORIGIN || env.WORK_SI_DIRECTORY_ORIGIN);
         let pins: ReturnType<typeof releaseSettings>;
@@ -98,10 +119,8 @@ export default {
             // Search handles HEAD and preflight before loading data, even on a partial binding.
             if (!search) return unavailable();
         }
-        if (pins && (url.pathname === '/llms.txt' || url.pathname === '/llms-full.txt')) {
-            return hostedSummary(pins, url.pathname === '/llms-full.txt');
-        }
-        if (pins && url.pathname === '/.well-known/mcp.json') return directoryCard(pins, false, true);
+        const response = pins && discovery(url.pathname, pins, enabled);
+        if (response) return response;
         const loadDataset = async () => {
             if (pins) return releaseDataset(await fetchManifest(pins));
             if (hosted) throw new Error('Public release bindings required');
