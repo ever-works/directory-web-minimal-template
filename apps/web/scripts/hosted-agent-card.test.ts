@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createContext } from 'astro/middleware';
 import { GET, getStaticPaths } from '../src/pages/.well-known/[card].json';
 import { ALL as search } from '../src/endpoints/agent-search';
 import { getSite } from '../src/lib/site';
@@ -16,12 +17,18 @@ const publication = { work_si_release: release, origin, sources: [] };
 const fetcher = vi.fn(async () => Response.json(publication));
 
 function card(alias: string, isPrerendered = false) {
-    return GET({ params: { card: alias }, isPrerendered } as Parameters<typeof GET>[0]);
+    const context = createContext({
+        request: new Request(origin + '/.well-known/' + alias + '.json'),
+        params: { card: alias },
+        defaultLocale: 'en'
+    });
+    context.isPrerendered = isPrerendered;
+    return GET(context);
 }
 
 function query() {
     const request = new Request(origin + '/.well-known/search?q=clock');
-    return search({ request } as Parameters<typeof search>[0]);
+    return search(createContext({ request, defaultLocale: 'en' }));
 }
 
 describe('hosted Astro Agent Card and search', () => {
