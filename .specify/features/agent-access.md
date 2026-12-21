@@ -203,6 +203,11 @@ A publisher can bind anonymous answers, source links, item previews, agent tools
 
 ### Hosted agent search
 
+Both A2A versions identify hosted publications with one `work_si_release` line in the text
+and the same field on the JSON result when requested. This includes help, empty lists and missing
+items. Hosted help omits independent catalog links. A failed read returns a generic JSON-RPC
+error without exposing upstream details. All responses disable caching.
+
 In hosted mode every search response uses `Cache-Control: no-store`, including errors, preflight
 and empty results. A successful response identifies the publication in `X-Work-SI-Release` and
 the Markdown `work_si_release` line. HEAD carries the same headers without a body. Each result

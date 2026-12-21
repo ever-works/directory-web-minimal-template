@@ -173,7 +173,12 @@ describe('hosted agent search', () => {
             expect(head.headers.get('cache-control')).toBe('no-store');
             expect(await head.text()).toBe('');
             expect((await request(endpoint(), offline, false)).status).toBe(500);
-            expect(log.mock.calls.flat().map(String).join(' ')).not.toMatch(/synthetic-provider-path/);
+            expect(log.mock.calls).toEqual([
+                ['[agent-search] Hosted publication unavailable'],
+                ['[agent-search] Hosted publication unavailable'],
+                ['[agent-search] Hosted publication unavailable'],
+                ['[agent-search] Local catalog unavailable']
+            ]);
         } finally {
             log.mockRestore();
         }
