@@ -14,6 +14,8 @@ A publisher can enable a visitor assistant and choose its initial placement. A v
 
 ## Optional hosted public releases
 
+If a citation includes a `span`, keep only its `field`, `start` and `end`. Accept a nonempty half-open range of UTF-16 code units within the cited public description. Reject other fields, invalid offsets or a boundary that divides a surrogate pair. Check restored claims the same way. Older claims can omit the span.
+
 A publisher can bind anonymous answers, source links, item previews, agent tools and directory summaries to one approved publication. Only the operator's two origin settings enable hosted discovery. A visitor sends a question explicitly. Show plain-text local source links beside the answer, even outside the canvas. A changed or unavailable release clears stale turns, previews and continuation state. A missing, foreign or mismatched claim blocks the hosted answer. A valid abstention may have no sources. Directory browsing and ordinary search remain usable during an outage.
 
 An unconfigured installation keeps its existing directory content, custom chat and discovery routes. Test wrong origins, forged paths and digests, withdrawal during an answer, stale cursors, public tool parity, desktop and narrow screens.

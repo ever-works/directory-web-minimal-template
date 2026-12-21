@@ -69,6 +69,8 @@ The service must support anonymous CORS for that exact directory origin. It retu
 
 ### Deploy and test a hosted directory
 
+A citation can include a `span` with `field` set to `description` and integer `start` and `end` offsets. The range includes `start` and excludes `end`, measured in UTF-16 code units. It identifies relevant context and can cover the entire approved description. Invalid ranges block the answer. Older services can omit this field.
+
 Use HTTPS for both origins. Literal loopback origins are supported for local testing. The browser sends the service only a question, locale and optional continuation cursor. Hosted chat checks the current release again before restoring tab history. The canvas displays the approved title and description. Open a source link to visit its ordinary local page.
 
 - For an Astro server deployment, supply both origins at build time and runtime. The summary and server card routes run on demand. Leave `MCP_ENABLED=false` in place if tools should remain disabled.
