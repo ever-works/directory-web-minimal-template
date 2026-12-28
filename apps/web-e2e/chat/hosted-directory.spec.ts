@@ -9,7 +9,7 @@ test('hosted releases bind local citations and retire old cursors', async ({ pag
         slug: 'radix-ui',
         title: 'Radix UI',
         path: '/item/radix-ui',
-        digest: 'c'.repeat(64),
+        digest: 'f2e876ebf5b1186baa5fce199a68c8e9171bb4440935613f26d97c9e6ac6ff09',
         description: 'Accessible, unstyled components for React.'
     };
     const requests: unknown[] = [];
