@@ -101,4 +101,48 @@ test('hosted releases bind local citations and retire old cursors', async ({ pag
     await page.reload();
     await expect(page.locator('[data-directory-chat][data-ready]')).toBeVisible();
     await expect(citation).toHaveCount(0);
+
+    // CHAT_POSITION=sidebar-left and floating placements also have a compact conversation on the home page.
+    const position = process.env['CHAT_POSITION'] ?? 'sidebar-left';
+    if (position === 'canvas' || position === 'page') return;
+    revoked = false;
+    release = first;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const launcher = page.locator('[data-open-chat]');
+    const close = page.locator('[data-chat-close]');
+    await launcher.click();
+    await ask('Compare libraries');
+    await expect(citation).toHaveText('Radix UI');
+    await close.click();
+    await launcher.click();
+    await expect(citation).toBeVisible();
+
+    // Finish a pending answer while the reopen check is held. Appending a turn must not skip that check.
+    const manifestUrl = 'https://fixture.example/api/work-si/manifest';
+    const askUrl = 'https://fixture.example/api/work-si/ask';
+    await page.route(askUrl, async (route) => {
+        if (route.request().method() === 'POST') await page.waitForRequest(manifestUrl);
+        await route.fallback();
+    });
+    const sending = page.waitForRequest((request) => request.url() === askUrl && request.method() === 'POST');
+    await ask('Compare those libraries again');
+    await sending;
+    await close.click();
+    await page.route(
+        manifestUrl,
+        async (route) => {
+            await expect(citation).toHaveCount(2);
+            await expect(citation.first()).toBeHidden();
+            revoked = true;
+            await route.fallback();
+        },
+        { times: 1 }
+    );
+    await launcher.click();
+    await expect(composer).toBeVisible();
+    await expect(page.locator('[data-chat-status]')).toContainText('Chat history unavailable');
+    await expect(citation).toHaveCount(0);
+    await expect(page.getByText('Radix UI provides accessible components you can style yourself.')).toHaveCount(0);
+    expect(requests).toHaveLength(4);
 });

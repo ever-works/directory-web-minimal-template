@@ -39,7 +39,7 @@ function saveHistory(key: string, turns: Turn[]): void {
 }
 
 /** Move the same conversation into a native modal on compact screens and for corner launchers. */
-function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
+function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement, onChange: (open: boolean) => void): void {
     const dock = root.dataset['position']?.startsWith('sidebar-');
     const launcher = root.querySelector<HTMLButtonElement>('[data-open-chat]');
     const dialog = root.querySelector('dialog');
@@ -47,8 +47,9 @@ function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
     let returnFocus: HTMLElement | null = null;
     const media = matchMedia('(min-width: 72rem)');
     const docked = () => dock && media.matches;
-    const setOpen = (open: boolean) => {
+    const setOpen = (open: boolean, initial = false) => {
         if (!dialog || !launcher) return;
+        if (!initial && root.hasAttribute('data-open') !== open) onChange(open);
         root.toggleAttribute('data-open', open);
         launcher.setAttribute('aria-expanded', String(open));
         if (docked()) {
@@ -87,7 +88,7 @@ function bindPlacement(root: HTMLElement, field: HTMLTextAreaElement): void {
         }
     });
     if (dock) media.addEventListener('change', () => setOpen(media.matches));
-    setOpen(!!docked());
+    setOpen(!!docked(), true);
 }
 
 /** Wire one chat surface to the site endpoint. Only an explicit form submission sends a question. */
@@ -115,41 +116,59 @@ export async function initChat(root: HTMLElement): Promise<void> {
     }
     let request: AbortController | null = null;
     let previewCheck: AbortController | null = null;
-    bindPlacement(root, field);
+    bindPlacement(root, field, (open) => {
+        if (open) void openPreview();
+        else cancelPreview();
+    });
 
     function cancelPreview() {
         previewCheck?.abort();
-        previewCheck = null;
+        finishPreview();
     }
 
-    // A visitor can reopen a preview long after the answer was received, without another question.
-    async function openPreview(show: () => void) {
-        if (!pins || !turns.length) {
-            show();
+    function finishPreview() {
+        previewCheck = null;
+        log.hidden = false;
+        send.disabled = !!request;
+    }
+
+    // Reopening either a preview or the conversation can reveal a retired answer without a new question.
+    async function openPreview(show?: () => void) {
+        const previous = turns.at(-1);
+        if (!pins || !previous) {
+            show?.();
             return;
         }
-        if (request) return;
+        if (request && show) return;
         cancelPreview();
+        if (!show) {
+            log.hidden = true;
+            send.disabled = true;
+        }
+        // A pending question may append a turn. Every retained answer still needs validation.
         const check = new AbortController();
         previewCheck = check;
         try {
             const manifest = await fetchManifest(pins, check.signal);
-            if (check.signal.aborted) return;
+            if (check.signal.aborted || !turns.includes(previous)) return;
             for (const turn of turns) readHostedReply(turn.reply, manifest);
         } catch {
-            if (check.signal.aborted) return;
+            if (check.signal.aborted || !turns.includes(previous)) return;
+            request?.abort();
             turns.length = 0;
             saveHistory(key, turns);
             log.replaceChildren();
             canvas?.reset();
             welcome.hidden = false;
-            status.textContent = 'Preview unavailable. Ask again for the latest directory.';
-            field.focus();
+            status.textContent = show
+                ? 'Preview unavailable. Ask again for the latest directory.'
+                : 'Chat history unavailable. Ask again for the latest directory.';
+            if (show) field.focus();
             return;
         } finally {
-            if (previewCheck === check) previewCheck = null;
+            if (previewCheck === check) finishPreview();
         }
-        show();
+        show?.();
     }
 
     function message(role: 'visitor' | 'assistant', text: string) {
@@ -240,7 +259,7 @@ export async function initChat(root: HTMLElement): Promise<void> {
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const question = field.value.trim();
-        if (!question || request) return;
+        if (!question || request || log.hidden) return;
         cancelPreview();
         const active = new AbortController();
         request = active;
@@ -280,7 +299,7 @@ export async function initChat(root: HTMLElement): Promise<void> {
             window.clearTimeout(timeout);
             if (request === active) {
                 request = null;
-                send.disabled = false;
+                send.disabled = log.hidden;
                 scroll.scrollTop = scroll.scrollHeight;
             }
         }
