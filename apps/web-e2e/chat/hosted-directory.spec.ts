@@ -76,6 +76,12 @@ test('hosted releases bind local citations and retire old cursors', async ({ pag
     await page.screenshot({ path: testInfo.outputPath('hosted-mobile.png') });
     await page.setViewportSize({ width: 1440, height: 900 });
     release = 'b6f3a5a9-4269-40d3-bc42-715b2cfd115f';
+    // Reopening a result is a separate action. A retired item must disappear before another question.
+    await page.getByRole('button', { name: 'Preview page' }).first().click();
+    await expect(citation).toHaveCount(0);
+    await expect(page.getByText('Radix UI provides accessible components you can style yourself.')).toHaveCount(0);
+    await expect(page.locator('[data-canvas-content]')).not.toContainText(source.description);
+    expect(requests).toHaveLength(1);
     await ask('What changed?');
     await expect(page.getByText('The directory has been updated.')).toBeVisible();
     await expect(page.getByText('Radix UI provides accessible components you can style yourself.')).toHaveCount(0);
@@ -84,6 +90,10 @@ test('hosted releases bind local citations and retire old cursors', async ({ pag
         { question: 'What changed?', locale: 'en' }
     ]);
     revoked = true;
+    await page.locator('[data-chat-log] > a').click();
+    await expect(citation).toHaveCount(0);
+    await expect(page.getByText('The directory has been updated.')).toHaveCount(0);
+    await expect(page.locator('[data-canvas-content]')).not.toContainText(source.description);
     await ask('One more thing');
     await expect(citation).toHaveCount(0);
     await expect(page.getByText('The directory has been updated.')).toHaveCount(0);

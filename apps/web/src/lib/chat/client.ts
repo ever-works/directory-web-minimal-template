@@ -102,7 +102,7 @@ export async function initChat(root: HTMLElement): Promise<void> {
     const welcome = root.querySelector<HTMLElement>('.dw-chat-welcome')!;
     const log = root.querySelector<HTMLElement>('[data-chat-log]')!;
     const status = root.querySelector<HTMLElement>('[data-chat-status]')!;
-    const canvas = createCanvas(root);
+    const canvas = createCanvas(root, openPreview);
     let turns: Turn[] = [];
     if (!pins) turns = readHistory(key);
     else {
@@ -114,7 +114,43 @@ export async function initChat(root: HTMLElement): Promise<void> {
         saveHistory(key, turns);
     }
     let request: AbortController | null = null;
+    let previewCheck: AbortController | null = null;
     bindPlacement(root, field);
+
+    function cancelPreview() {
+        previewCheck?.abort();
+        previewCheck = null;
+    }
+
+    // A visitor can reopen a preview long after the answer was received, without another question.
+    async function openPreview(show: () => void) {
+        if (!pins || !turns.length) {
+            show();
+            return;
+        }
+        if (request) return;
+        cancelPreview();
+        const check = new AbortController();
+        previewCheck = check;
+        try {
+            const manifest = await fetchManifest(pins, check.signal);
+            if (check.signal.aborted) return;
+            for (const turn of turns) readHostedReply(turn.reply, manifest);
+        } catch {
+            if (check.signal.aborted) return;
+            turns.length = 0;
+            saveHistory(key, turns);
+            log.replaceChildren();
+            canvas?.reset();
+            welcome.hidden = false;
+            status.textContent = 'Preview unavailable. Ask again for the latest directory.';
+            field.focus();
+            return;
+        } finally {
+            if (previewCheck === check) previewCheck = null;
+        }
+        show();
+    }
 
     function message(role: 'visitor' | 'assistant', text: string) {
         const element = document.createElement('p');
@@ -145,8 +181,10 @@ export async function initChat(root: HTMLElement): Promise<void> {
         if (canvas) {
             preview.addEventListener('click', (event) => {
                 event.preventDefault();
-                canvas.render(action);
-                canvas.show();
+                void openPreview(() => {
+                    canvas.render(action);
+                    canvas.show();
+                });
             });
         } else {
             preview.addEventListener('click', () => {
@@ -178,7 +216,9 @@ export async function initChat(root: HTMLElement): Promise<void> {
             field.focus();
         });
     });
+    root.querySelector('[data-show-chat]')?.addEventListener('click', cancelPreview);
     root.querySelector('[data-chat-reset]')?.addEventListener('click', () => {
+        cancelPreview();
         request?.abort();
         request = null;
         send.disabled = false;
@@ -201,6 +241,7 @@ export async function initChat(root: HTMLElement): Promise<void> {
         event.preventDefault();
         const question = field.value.trim();
         if (!question || request) return;
+        cancelPreview();
         const active = new AbortController();
         request = active;
         const timeout = window.setTimeout(() => active.abort(), 45000);
