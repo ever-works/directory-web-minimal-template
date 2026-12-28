@@ -12,7 +12,7 @@ const source = {
     title: 'Calendar',
     description: 'Plan a week.',
     path: '/item/calendar',
-    digest: 'c'.repeat(64)
+    digest: 'e22b4d72eba5ab18be8c580a8f6b72cc54c7633b5cf592816c4769bdb5db77fd'
 };
 
 const call = (name: string, args: Record<string, string> = {}) =>

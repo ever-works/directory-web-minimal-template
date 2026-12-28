@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { askHosted, readManifest, readHostedReply, releaseSettings } from './release';
+import { askHosted, fetchManifest, readManifest, readHostedReply, releaseSettings } from './release';
 import { releaseDataset, hostedSummary, releaseText } from './discovery';
 
 const service = 'https://service.example';
@@ -11,7 +11,7 @@ const record = {
     title: 'Calendar',
     description: 'Plan a week.',
     path: '/item/calendar',
-    digest: 'c'.repeat(64)
+    digest: 'e22b4d72eba5ab18be8c580a8f6b72cc54c7633b5cf592816c4769bdb5db77fd'
 };
 const manifest = { origin, work_si_release: '07fa2e34-a3a1-4f89-875e-4e8f22984309', sources: [record] };
 const other = { ...manifest, work_si_release: 'b6f3a5a9-4269-40d3-bc42-715b2cfd115f' };
@@ -19,6 +19,30 @@ const claim = { source: record.slug, path: record.path, digest: record.digest };
 const reply = { answer: 'Try Calendar.', work_si_release: manifest.work_si_release, claims: [claim], cursor: 'next' };
 
 describe('public release boundaries', () => {
+    it('refuses the whole release when a later row has a mismatched public digest', async () => {
+        const original = globalThis.fetch;
+        const second = {
+            slug: 'next',
+            title: 'Calendar',
+            description: 'Plan 🌍 now.',
+            path: '/item/next',
+            digest: 'de6a435f87fa81082748cb8b20d37d43e440ba380a8bc426632740d9dae20325'
+        };
+        try {
+            const serve = (row: typeof second) => {
+                globalThis.fetch = async () => Response.json({ ...manifest, sources: [record, row] });
+            };
+            serve(second);
+            assert.deepEqual((await fetchManifest(pins)).sources, [record, second]);
+            for (const change of [{ title: 'Old' }, { description: 'Old' }, { slug: 'old', path: '/item/old' }]) {
+                serve({ ...second, ...change });
+                await assert.rejects(fetchManifest(pins), /digest/);
+            }
+        } finally {
+            globalThis.fetch = original;
+        }
+    });
+
     it('keeps bounded public description spans across JSON round trips and accepts older claims', () => {
         const source = { ...record, description: 'Plan 🌍 now.' };
         const published = { ...manifest, sources: [source] };

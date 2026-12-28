@@ -9,7 +9,7 @@ const item = {
     title: 'Clock',
     description: 'Plan an hour.',
     path: '/item/clock',
-    digest: 'c'.repeat(64),
+    digest: '835e2559d17d7b4465585c92267f599616b1d6c586f9da22f0a103f5b14024b5',
     private_note: 'unpublished'
 };
 
