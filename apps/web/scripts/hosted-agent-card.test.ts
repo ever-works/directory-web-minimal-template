@@ -14,7 +14,9 @@ const origin = 'https://directory.example';
 const service = 'https://service.example';
 const release = '07fa2e34-a3a1-4f89-875e-4e8f22984309';
 const publication = { work_si_release: release, origin, sources: [] };
-const fetcher = vi.fn(async () => Response.json(publication));
+const fetcher = vi.fn((url: string) =>
+    Promise.resolve(Response.json({ ...publication, request_id: new URL(url).searchParams.get('request_id') }))
+);
 
 function card(alias: string, isPrerendered = false) {
     const context = createContext({

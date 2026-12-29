@@ -25,11 +25,15 @@ test('hosted releases bind local citations and retire old cursors', async ({ pag
         if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
         const sent = await request.allHeaders();
         for (const header of ['cookie', 'authorization', 'referer']) expect(sent[header]).toBeUndefined();
-        if (request.url().endsWith('/manifest')) {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/work-si/manifest') {
+            const requestId = url.searchParams.get('request_id');
+            expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
             if (revoked) return route.fulfill({ status: 404, headers });
             return route.fulfill({
                 headers,
                 json: {
+                    request_id: requestId,
                     origin: new URL(page.url()).origin,
                     work_si_release: release,
                     sources: [source]

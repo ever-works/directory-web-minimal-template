@@ -25,6 +25,14 @@ const call = (name: string, args: Record<string, string> = {}) =>
         env
     );
 
+function publication(url: string, value: object) {
+    const request = new URL(url);
+    expect(request.origin + request.pathname).toBe(service + '/api/work-si/manifest');
+    const requestId = request.searchParams.get('request_id');
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    return Promise.resolve(Response.json({ ...value, request_id: requestId }));
+}
+
 describe('the hosted directory worker', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -32,10 +40,9 @@ describe('the hosted directory worker', () => {
     });
 
     it('serves the same release through tools, server card and summaries without using static files', async () => {
-        const fetcher = vi.fn(async (url: string, init: RequestInit) => {
-            expect(url).toBe(service + '/api/work-si/manifest');
+        const fetcher = vi.fn((url: string, init: RequestInit) => {
             expect(new Headers(init.headers).get('Origin')).toBe(origin);
-            return Response.json({ work_si_release: release, origin, sources: [source] });
+            return publication(url, { work_si_release: release, origin, sources: [source] });
         });
         vi.stubGlobal('fetch', fetcher);
         for (const path of ['/llms.txt', '/llms-full.txt', '/.well-known/mcp.json']) {
@@ -60,7 +67,7 @@ describe('the hosted directory worker', () => {
 
     it('only advertises enabled endpoints on the pinned public origin', async () => {
         const manifest = { work_si_release: release, origin, sources: [source] };
-        vi.stubGlobal('fetch', async () => Response.json(manifest));
+        vi.stubGlobal('fetch', (url: string) => publication(url, manifest));
         const result = await call('get_directory_info');
         expect(await result.json()).toMatchObject({
             result: {
@@ -91,8 +98,10 @@ describe('the hosted directory worker', () => {
             const manifest = { work_si_release: release, origin, sources: [source] };
             const fetcher = vi
                 .fn()
-                .mockResolvedValueOnce(Response.json(manifest))
-                .mockResolvedValueOnce(Response.json({ ...manifest, origin: 'https://other.example' }))
+                .mockImplementationOnce((url: string) => publication(url, manifest))
+                .mockImplementationOnce((url: string) =>
+                    publication(url, { ...manifest, origin: 'https://other.example' })
+                )
                 .mockResolvedValueOnce(new Response(null, { status: 410 }));
             vi.stubGlobal('fetch', fetcher);
             const response = await worker.fetch(request, env);

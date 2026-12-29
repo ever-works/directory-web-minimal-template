@@ -14,6 +14,8 @@ A publisher can enable a visitor assistant and choose its initial placement. A v
 
 ## Optional hosted public releases
 
+Every manifest read sends one fresh lowercase UUID v4 as `request_id`. The service checks the active publication before returning that exact value at the top level of the JSON response. A missing or mismatched value blocks the read before projection, including during discovery, history restoration and the second check of an answer. Test complete earlier responses as well as a clean retry. Never reuse the value as a cursor, retain it in history or include it in public directory data.
+
 If a citation includes a `span`, keep only its `field`, `start` and `end`. Accept a nonempty half-open range of UTF-16 code units within the cited public description. Reject other fields, invalid offsets or a boundary that divides a surrogate pair. Check restored claims the same way. Older claims can omit the span.
 
 A publisher can bind anonymous answers, source links, item previews, agent tools and directory summaries to one approved publication. Only the operator's two origin settings enable hosted discovery. A visitor sends a question explicitly. Show plain-text local source links beside the answer, even outside the canvas. A changed or unavailable release clears stale turns, previews and continuation state. A missing, foreign or mismatched claim blocks the hosted answer. A valid abstention may have no sources. Directory browsing and ordinary search remain usable during an outage.
