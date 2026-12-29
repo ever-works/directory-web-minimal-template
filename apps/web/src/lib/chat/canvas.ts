@@ -1,7 +1,7 @@
 import type { CanvasAction } from '@ever-works/plugin-directory-chat/protocol';
 
 /** Render only validated actions. The service never supplies executable markup or an arbitrary frame URL. */
-export function createCanvas(root: HTMLElement) {
+export function createCanvas(root: HTMLElement, preview: (show: () => void) => Promise<void>) {
     const content = root.querySelector<HTMLElement>('[data-canvas-content]');
     const link = root.querySelector<HTMLAnchorElement>('[data-canvas-link]');
     if (!content || !link) return null;
@@ -87,7 +87,7 @@ export function createCanvas(root: HTMLElement) {
                 const open = document.createElement('button');
                 open.type = 'button';
                 open.textContent = 'Preview page';
-                open.addEventListener('click', () => page(path, item.title, item.description));
+                open.addEventListener('click', () => void preview(() => page(path, item.title, item.description)));
                 row.append(open);
             }
             list.append(row);
@@ -95,7 +95,7 @@ export function createCanvas(root: HTMLElement) {
         content.replaceChildren(list);
     };
     root.querySelector('[data-show-chat]')?.addEventListener('click', hide);
-    root.querySelector('[data-show-canvas]')?.addEventListener('click', show);
+    root.querySelector('[data-show-canvas]')?.addEventListener('click', () => void preview(show));
     root.querySelector('[data-browse-categories]')?.addEventListener('click', () => page('/categories'));
     return {
         show,
