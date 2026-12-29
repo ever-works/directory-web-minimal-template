@@ -40,9 +40,12 @@ test('hosted Worker discovery and search change with the public release and stop
     let service = '';
     let assets = 0;
     let reads = 0;
+    const requestIds = new Set<string>();
     const manifest = createServer((req, res) => {
+        const requestId = /^\/api\/work-si\/manifest\?request_id=([0-9a-f-]{36})$/.exec(req.url ?? '')?.[1];
         if (
-            req.url !== '/api/work-si/manifest' ||
+            !requestId ||
+            requestIds.has(requestId) ||
             req.headers.origin !== origin ||
             req.headers.cookie ||
             req.headers.authorization
@@ -50,13 +53,21 @@ test('hosted Worker discovery and search change with the public release and stop
             res.writeHead(400).end();
             return;
         }
+        requestIds.add(requestId);
         reads++;
         if (!release) {
             res.writeHead(410).end('unpublished');
             return;
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ work_si_release: release, origin, sources: release === first ? [item] : [] }));
+        res.end(
+            JSON.stringify({
+                request_id: requestId,
+                work_si_release: release,
+                origin,
+                sources: release === first ? [item] : []
+            })
+        );
     });
     const site = createServer(async (req, res) => {
         try {

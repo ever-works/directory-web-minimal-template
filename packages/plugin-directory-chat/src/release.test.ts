@@ -18,7 +18,71 @@ const other = { ...manifest, work_si_release: 'b6f3a5a9-4269-40d3-bc42-715b2cfd1
 const claim = { source: record.slug, path: record.path, digest: record.digest };
 const reply = { answer: 'Try Calendar.', work_si_release: manifest.work_si_release, claims: [claim], cursor: 'next' };
 
+function manifestRequest(url: unknown) {
+    const request = new URL(String(url));
+    assert.equal(request.origin + request.pathname, service + '/api/work-si/manifest');
+    assert.match(request.search, /^\?request_id=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    const id = request.searchParams.get('request_id');
+    assert(id);
+    return id;
+}
+
 describe('public release boundaries', () => {
+    it('refuses complete earlier responses before asking or showing an answer, then recovers', async () => {
+        const original = globalThis.fetch;
+        const reads = new Set<string>();
+        let captured: unknown;
+        let questions = 0;
+        let cleared = 0;
+        let replayAt = 0;
+        const clear = () => {
+            cleared++;
+        };
+        try {
+            globalThis.fetch = (url, init) => {
+                if (init?.body) {
+                    assert.equal(url, service + '/api/work-si/ask');
+                    assert.deepEqual(JSON.parse(String(init.body)), { question: 'Hours?', locale: 'en' });
+                    questions++;
+                    return Promise.resolve(Response.json(reply));
+                }
+                const requestId = manifestRequest(url);
+                assert(!reads.has(requestId));
+                reads.add(requestId);
+                const publication = { ...manifest, request_id: requestId };
+                captured ??= publication;
+                return Promise.resolve(Response.json(reads.size === replayAt ? captured : publication));
+            };
+            const ask = () => askHosted(pins, 'Hours?', 'en', undefined, clear);
+            assert.deepEqual(await fetchManifest(pins), manifest);
+            replayAt = 2;
+            await assert.rejects(ask(), /manifest request/);
+            assert.equal(questions, 0);
+            assert.equal(cleared, 1);
+            replayAt = 4;
+            await assert.rejects(ask(), /manifest request/);
+            assert.equal(questions, 1);
+            assert.equal(cleared, 2);
+            assert.equal((await ask()).answer, reply.answer);
+            assert.equal(questions, 2);
+            assert.equal(reads.size, 6);
+        } finally {
+            globalThis.fetch = original;
+        }
+    });
+
+    it('requires an exact response ID even when all row digests match', async () => {
+        const original = globalThis.fetch;
+        try {
+            for (const requestId of [undefined, null, '', true, ['invalid']]) {
+                globalThis.fetch = () => Promise.resolve(Response.json({ ...manifest, request_id: requestId }));
+                await assert.rejects(fetchManifest(pins), /manifest request/);
+            }
+        } finally {
+            globalThis.fetch = original;
+        }
+    });
+
     it('refuses the whole release when a later row has a mismatched public digest', async () => {
         const original = globalThis.fetch;
         const second = {
@@ -30,7 +94,10 @@ describe('public release boundaries', () => {
         };
         try {
             const serve = (row: typeof second) => {
-                globalThis.fetch = async () => Response.json({ ...manifest, sources: [record, row] });
+                globalThis.fetch = (url) =>
+                    Promise.resolve(
+                        Response.json({ ...manifest, sources: [record, row], request_id: manifestRequest(url) })
+                    );
             };
             serve(second);
             assert.deepEqual((await fetchManifest(pins)).sources, [record, second]);
@@ -135,7 +202,7 @@ describe('public release boundaries', () => {
         const old = globalThis.fetch;
         const bodies: unknown[] = [];
         const queue = [manifest, reply, manifest, manifest, reply, manifest, manifest, reply, other];
-        globalThis.fetch = async (url, init) => {
+        globalThis.fetch = (url, init) => {
             assert.equal(init?.credentials, 'omit');
             assert.equal(init?.cache, 'no-store');
             assert.equal(init?.redirect, 'error');
@@ -143,11 +210,10 @@ describe('public release boundaries', () => {
             if (init?.body) {
                 assert.equal(url, service + '/api/work-si/ask');
                 bodies.push(JSON.parse(String(init.body)));
-            } else {
-                assert.equal(url, service + '/api/work-si/manifest');
-                assert.equal(new Headers(init?.headers).get('Origin'), origin);
+                return Promise.resolve(Response.json(queue.shift()));
             }
-            return Response.json(queue.shift());
+            assert.equal(new Headers(init?.headers).get('Origin'), origin);
+            return Promise.resolve(Response.json({ ...queue.shift(), request_id: manifestRequest(url) }));
         };
         try {
             let cleared = 0;

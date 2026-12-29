@@ -10,4 +10,6 @@ See [Directory chat setup](../guides/directory-chat.md) for the public contract 
 
 ## Hosted release plan and Constitution Check
 
+The shared manifest reader binds a response to a single anonymous read. The query contains a new public `request_id`, which the service echoes at the top level after checking the active release. The reader discards the ID before projecting sources. A complete response captured on another read cannot satisfy this check. The trusted service still has to observe withdrawals and synchronize its hosts. A stale service that echoes a new request ID can still return old data.
+
 Keep release validation in the chat plugin and use the existing read-only agent protocol. Server requests use only two deployment-pinned HTTPS origins and a fixed manifest path. No URL from site content, request headers, messages or model output chooses a server destination. Require a fresh release before and after each question. Verify claims against current source digests, reconstruct links from slugs, and populate previews from the same public entries. No new runtime package, database, account, provider key, telemetry or paid request is needed. Keep local site and custom service behavior when hosting is off. Never embed a hosted record in a static build that cannot observe withdrawal.

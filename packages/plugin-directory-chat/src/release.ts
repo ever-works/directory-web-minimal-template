@@ -104,13 +104,18 @@ export async function fetchManifest(pins: PublicPins, signal?: AbortSignal): Pro
     if (browser && window.location.origin !== pins.origin) throw new Error('Directory origin mismatch');
     const timeout = AbortSignal.timeout(6000);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    const response = await fetch(pins.service + '/api/work-si/manifest', {
+    // A cached whole response can have valid row digests. Bind this read to its own public request ID.
+    const requestId = crypto.randomUUID().toLowerCase();
+    const response = await fetch(pins.service + '/api/work-si/manifest?request_id=' + requestId, {
         ...anonymous,
         headers: browser ? { Accept: 'application/json' } : { Accept: 'application/json', Origin: pins.origin },
         signal: deadline
     });
     if (!response.ok) throw new Error('Directory release unavailable');
-    const manifest = readManifest(await response.json(), pins.origin);
+    const payload: unknown = await response.json();
+    deadline.throwIfAborted();
+    if (!object(payload) || payload['request_id'] !== requestId) throw new Error('Invalid manifest request ID');
+    const manifest = readManifest(payload, pins.origin);
     // Keep verification bounded even at the 2,000-source limit.
     const batch = 32;
     for (let start = 0; start < manifest.sources.length; start += batch) {
