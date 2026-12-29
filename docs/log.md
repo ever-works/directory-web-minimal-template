@@ -7,6 +7,8 @@ sidebar_label: "Change Log"
 
 [Hosted discovery](guides/directory-chat.md#optional-hosted-discovery) now requires the service to echo a fresh request ID on each manifest read. An earlier response no longer restores a saved answer or completes a new question. Upgrade the service first and continue to bypass caches.
 
+The browser checks for #108 now run with the request IDs from #109. Reopening a preview or saving a reply while the publication changes must clear stale content.
+
 ## 2026-12-21 — Hosted citations
 
 [Directory chat](guides/directory-chat.md#optional-hosted-discovery) checks optional citation offsets against each public description before displaying a reply or restoring tab history. Earlier replies can omit offsets.
