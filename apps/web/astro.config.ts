@@ -23,6 +23,8 @@ import { resolveBuildConcurrency } from './scripts/build-concurrency';
  */
 
 const isISR = process.env['ENABLE_ISR'] !== 'false';
+const hostedBuild = Boolean(process.env['WORK_SI_SERVICE_ORIGIN'] || process.env['WORK_SI_DIRECTORY_ORIGIN']);
+const agentsDisabled = process.env['MCP_ENABLED'] === 'false';
 
 /** Per-build lookup used by the sitemap: canonical taxonomy ids and item last-modified dates. */
 let sitemapLookup: Promise<{ categories: Set<string>; tags: Set<string>; items: Map<string, string> }> | null = null;
@@ -51,13 +53,17 @@ function mcpEndpoint(): AstroIntegration {
 		name: 'ever-works-mcp-endpoint',
 		hooks: {
 			'astro:route:setup': ({ route }) => {
-                if (!isISR || !(process.env['WORK_SI_SERVICE_ORIGIN'] || process.env['WORK_SI_DIRECTORY_ORIGIN'])) return;
-                if (['src/pages/llms.txt.ts', 'src/pages/llms-full.txt.ts', 'src/pages/.well-known/mcp.json.ts'].includes(route.component)) {
-                    route.prerender = false;
-                }
-            },
-            'astro:config:setup': ({ injectRoute }) => {
-				if (!isISR || process.env['MCP_ENABLED'] === 'false') return;
+				if (!isISR || !hostedBuild) return;
+				const discovery = [
+					'src/pages/llms.txt.ts',
+					'src/pages/llms-full.txt.ts',
+					'src/pages/.well-known/mcp.json.ts',
+					'src/pages/.well-known/[card].json.ts',
+				];
+				if (discovery.includes(route.component)) route.prerender = false;
+			},
+			'astro:config:setup': ({ injectRoute }) => {
+				if (!isISR || agentsDisabled) return;
 				injectRoute({ pattern: '/mcp', entrypoint: new URL('./src/endpoints/mcp.ts', import.meta.url), prerender: false });
 				injectRoute({ pattern: '/a2a', entrypoint: new URL('./src/endpoints/a2a.ts', import.meta.url), prerender: false });
 				injectRoute({
@@ -125,6 +131,10 @@ export default defineConfig({
 
 	// Vite configuration
 	vite: {
+		define: {
+			__EVER_WORKS_HOSTED_BUILD__: hostedBuild,
+			__EVER_WORKS_AGENTS_DISABLED__: agentsDisabled,
+		},
 		plugins: [
 			// Tailwind CSS v4 via Vite plugin
 			tailwindcss(),

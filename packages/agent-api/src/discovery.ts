@@ -90,7 +90,13 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                 summary: 'Model Context Protocol endpoint (Streamable HTTP, JSON-RPC 2.0)',
                 description: `Tools: ${MCP_TOOL_NAMES.join(', ')}. Protocol versions: ${SUPPORTED_PROTOCOL_VERSIONS.join(', ')}.`,
                 requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
-                responses: { '200': { description: 'JSON-RPC response', content: { 'application/json': { schema: { type: 'object' } } } }, '202': { description: 'Notification accepted' } }
+                responses: {
+                    '200': {
+                        description: 'JSON-RPC response',
+                        content: { 'application/json': { schema: { type: 'object' } } }
+                    },
+                    '202': { description: 'Notification accepted' }
+                }
             }
         };
     }
@@ -101,7 +107,7 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                 summary: 'Search for agents (Markdown)',
                 description:
                     `Best-matching ${directory.items_name.toLowerCase()} for a keyword or natural-language query, as Markdown ` +
-                    '(retrieved entries with their page, website and JSON links; no generated answer). Every page advertises it ' +
+                    'with page links. Hosted responses identify their public release and disable caching. Every page advertises it ' +
                     'with <meta name="agent:endpoint">.',
                 parameters: [
                     {
@@ -111,11 +117,23 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                         description: `Search text (\`query\` is accepted too); only the first ${AGENT_SEARCH_MAX_QUERY_LENGTH} characters are used.`,
                         schema: { type: 'string' }
                     },
-                    { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 } }
+                    {
+                        name: 'limit',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 }
+                    }
                 ],
                 responses: {
-                    '200': { description: 'Search results', content: { 'text/markdown': { schema: { type: 'string' } } } },
-                    '400': { description: 'Missing `q`.', content: { 'text/markdown': { schema: { type: 'string' } } } }
+                    '200': {
+                        description: 'Search results',
+                        content: { 'text/markdown': { schema: { type: 'string' } } }
+                    },
+                    '400': {
+                        description: 'Missing `q`.',
+                        content: { 'text/markdown': { schema: { type: 'string' } } }
+                    },
+                    '503': { description: 'Hosted release unavailable.' }
                 }
             }
         };
@@ -132,7 +150,10 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                     `notifications. Agent Card: ${directory.endpoints.agent_card ?? ''}.`,
                 requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
                 responses: {
-                    '200': { description: 'JSON-RPC response', content: { 'application/json': { schema: { type: 'object' } } } },
+                    '200': {
+                        description: 'JSON-RPC response',
+                        content: { 'application/json': { schema: { type: 'object' } } }
+                    },
                     '202': { description: 'Notification (a message without an `id` member) accepted (empty body)' },
                     '400': { description: 'Invalid JSON or JSON-RPC envelope (batches are not supported)' }
                 }
@@ -182,7 +203,11 @@ export function buildOpenApiDocument(directory: DirectoryInfo): Record<string, u
                                 images: { type: 'array', items: { type: 'string', format: 'uri' } },
                                 brand: { type: ['string', 'null'] },
                                 publisher: { type: ['string', 'null'] },
-                                related: { type: 'array', items: { type: 'string' }, description: 'Slugs of similar items' }
+                                related: {
+                                    type: 'array',
+                                    items: { type: 'string' },
+                                    description: 'Slugs of similar items'
+                                }
                             }
                         }
                     ]

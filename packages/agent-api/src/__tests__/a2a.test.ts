@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildAgentCard, handleA2aRequest, requestedA2aVersion } from '../a2a';
 import { buildDirectoryInfo, createAgentDataset } from '../build';
 import { searchSummaries } from '../mcp';
@@ -210,5 +210,84 @@ describe('A2A JSON-RPC endpoint', () => {
         const options = await handleA2aRequest(new Request(`${SITE}/a2a`, { method: 'OPTIONS' }), { loadDataset });
         expect(options.status).toBe(204);
         expect(options.headers.get('access-control-allow-headers')).toContain('A2A-Version');
+    });
+});
+
+describe('hosted A2A releases', () => {
+    const local = dataset;
+    const site = local.directory.url;
+    const release = '11111111-1111-4111-8111-111111111111';
+    const empty = {
+        ...local,
+        items: [],
+        directory: { ...local.directory, work_si_release: release },
+        getItem: () => Promise.resolve(null)
+    };
+    const call = (body: object, read: () => Promise<typeof local>) => {
+        const request = new Request(site + '/a2a', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        return handleA2aRequest(request, { loadDataset: read });
+    };
+    for (const method of ['SendMessage', 'message/send']) {
+        const message = (data: object, textOnly = false) => ({
+            jsonrpc: '2.0',
+            id: 1,
+            method,
+            params: {
+                message: { parts: [method === 'SendMessage' ? { data } : { kind: 'data', data }] },
+                configuration: textOnly ? { acceptedOutputModes: ['text/plain'] } : {}
+            }
+        });
+        it(method + ' identifies the publication in help, missing and empty results', async () => {
+            const read = () => Promise.resolve(empty);
+            for (const data of [
+                {},
+                { skill: 'get_item' },
+                { slug: 'missing' },
+                { skill: 'list_items' },
+                { query: 'nothing' }
+            ]) {
+                const response = await call(message(data), read);
+                expect(response.headers.get('cache-control')).toBe('no-store');
+                const { result } = await response.json();
+                const { parts } = method === 'SendMessage' ? result.message : result;
+                expect(
+                    parts[0].text.split('\n').filter((line: string) => line === 'work_si_release: ' + release).length
+                ).toBe(1);
+                expect(parts[1].data.work_si_release).toBe(release);
+                expect(JSON.stringify(parts)).not.toMatch(/\/data\/|\.md\b/);
+            }
+            const { result } = await (await call(message({ skill: 'list_items' }, true), read)).json();
+            const { parts } = method === 'SendMessage' ? result.message : result;
+            expect(parts.length).toBe(1);
+            expect(parts[0].text).toContain('work_si_release: ' + release);
+            const ordinary = await call(message({ skill: 'list_items' }), () => Promise.resolve(local));
+            expect(await ordinary.text()).not.toMatch(/work_si_release/);
+        });
+    }
+
+    it('does not disclose provider failures or cache empty responses', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const read = () => Promise.reject(new Error('synthetic-provider-path'));
+            const response = await call(sendV1([{ text: 'lookup' }]), read);
+            const body = await response.json();
+            expect(body.error.code).toBe(-32603);
+            expect(JSON.stringify(body)).not.toMatch(/synthetic-provider-path|work_si_release/);
+            expect(log.mock.calls).toEqual([['[a2a] Directory data unavailable']]);
+            const notification = await call({ jsonrpc: '2.0', method: 'SendMessage' }, read);
+            expect(notification.status).toBe(202);
+            expect(notification.headers.get('cache-control')).toBe('no-store');
+            const preflight = await handleA2aRequest(new Request(site + '/a2a', { method: 'OPTIONS' }), {
+                loadDataset: read
+            });
+            expect(preflight.status).toBe(204);
+            expect(preflight.headers.get('cache-control')).toBe('no-store');
+        } finally {
+            log.mockRestore();
+        }
     });
 });
