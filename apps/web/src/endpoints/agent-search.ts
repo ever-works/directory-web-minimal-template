@@ -6,7 +6,12 @@
 import type { APIRoute } from 'astro';
 import { handleAgentSearchRequest } from '@ever-works/agent-api';
 import { loadAgentDataset } from '../lib/agent';
+import { hostedDirectory } from '../lib/hosted';
 
 export const prerender = false;
 
-export const ALL: APIRoute = ({ request }) => handleAgentSearchRequest(request, { loadDataset: loadAgentDataset });
+export const ALL: APIRoute = ({ request }) =>
+    handleAgentSearchRequest(request, {
+        loadDataset: loadAgentDataset,
+        hosted: hostedDirectory()
+    });
