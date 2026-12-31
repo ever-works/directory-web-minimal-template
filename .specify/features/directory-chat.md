@@ -16,4 +16,6 @@ A publisher can enable a visitor assistant and choose its initial placement. A v
 
 A publisher can bind anonymous answers, source links, item previews, agent tools and directory summaries to one approved publication. Only the operator's two origin settings enable hosted discovery. A visitor sends a question explicitly. Show plain-text local source links beside the answer, even outside the canvas. A changed or unavailable release clears stale turns, previews and continuation state. A missing, foreign or mismatched claim blocks the hosted answer. A valid abstention may have no sources. Directory browsing and ordinary search remain usable during an outage.
 
+With an empty claims array, accept only the exact public service response `The published directory does not have enough evidence to answer this question.` Discard any supplied preview. Reject additional text, including a recommendation after that sentence.
+
 An unconfigured installation keeps its existing directory content, custom chat and discovery routes. Test wrong origins, forged paths and digests, withdrawal during an answer, stale cursors, public tool parity, desktop and narrow screens.
