@@ -16,9 +16,12 @@ import { seoPlugin } from '@ever-works/plugin-seo';
 import { paginationPlugin } from '@ever-works/plugin-pagination';
 import { filtersPlugin } from '@ever-works/plugin-filters';
 import { searchPlugin } from '@ever-works/plugin-search';
+import { directoryChatPlugin } from '@ever-works/plugin-directory-chat';
 import { sortPlugin } from '@ever-works/plugin-sort';
 import { sitemapPlugin } from '@ever-works/plugin-sitemap';
 import { rssPlugin } from '@ever-works/plugin-rss';
+import { relatedItemsPlugin } from '@ever-works/plugin-related-items';
+import { itemRelationsPlugin } from '@ever-works/plugin-item-relations';
 
 /**
  * Active plugins for this site.
@@ -39,6 +42,9 @@ export const plugins = definePlugins([
     // Static search via Pagefind (index generated after build)
     searchPlugin(),
 
+    // Opt-in chat. Requires a public endpoint in works.yml.
+    directoryChatPlugin(process.env['WORK_SI_SERVICE_ORIGIN'], process.env['WORK_SI_DIRECTORY_ORIGIN']),
+
     // Sort utilities for item lists
     sortPlugin({ defaultSort: 'name', defaultDirection: 'asc' }),
 
@@ -47,4 +53,12 @@ export const plugins = definePlugins([
 
     // RSS 2.0 and Atom 1.0 feed generation
     rssPlugin(),
+
+    // "Alternatives to …" on item pages + `related` in the Data API / MCP get_item.
+    // minScore 0.5 drops candidates whose only link is the featured boost.
+    relatedItemsPlugin({ maxItems: 6, minScore: 0.5 }),
+
+    // Declared relations from the data (`relations:` in an item's YAML): item page panel, /alternatives pages and
+    // `relations` in /items.json. Does nothing for a data repository without relations.
+    itemRelationsPlugin(),
 ]);

@@ -1,0 +1,261 @@
+name: Cloudflare deployment
+
+# Builds this directory as a pure static site (`ENABLE_ISR=false`, no server runtime) and publishes it to
+# Cloudflare Workers Static Assets: one Worker per directory, attached to its hostname as a Workers Custom Domain
+# (Cloudflare creates the DNS record and the certificate). Serving static assets on Workers is not metered per
+# request, so a low-traffic directory costs close to nothing to host.
+#
+# The Worker also carries a tiny script (apps/web/src/worker/mcp-worker.ts) that answers ONLY the agent endpoints —
+# `/mcp` (the directory's Model Context Protocol server), `/a2a` (its A2A agent) and `/.well-known/search` (agent
+# search) (`assets.run_worker_first: ["/mcp", "/mcp/*", "/a2a", "/.well-known/search"]`). Every other request is still
+# served straight from static assets without invoking the script. Set the repository variable `MCP_ENABLED=false` to
+# publish an assets-only Worker instead. See .specify/features/agent-access.md.
+#
+# Cloudflare allows 100 Workers Custom Domains per zone. When a deploy fails on that limit (API error 100122), the
+# workflow attaches the hostname as a Workers route `<host>/*` instead (1,000 routes per zone): it creates a proxied
+# `AAAA 100::` DNS record for the hostname (apps/web/scripts/cloudflare-route.ts), or none when a proxied
+# `*.<zone>` wildcard record already answers it, and deploys again. A hostname that
+# already has a DNS record the workflow did not create for this Worker stops the deploy instead, so a route never
+# takes over another site's traffic; records are never edited. Later deploys go straight to the route. Variables:
+#   CLOUDFLARE_ROUTE_MODE            `auto` (default: custom domain, route past the limit), `custom_domain` or `route`
+#   CLOUDFLARE_ZONE_NAME             optional zone name when it is not a parent domain of the hostname
+#   CLOUDFLARE_ROUTE_ADOPT_EXISTING  `true` reuses an existing proxied record (a placeholder made for this Worker)
+# See .specify/features/cloudflare-deploy.md.
+#
+# Dispatched by the Ever Works platform's `cloudflare` deploy provider (`getWorkflowFilenames()` →
+# `deploy_cloudflare.yaml`), which first pushes these repository secrets:
+#   CLOUDFLARE_TOKEN        scoped API token (Workers Scripts edit + Workers Routes/DNS edit on the zone)
+#   CLOUDFLARE_ACCOUNT_ID   Cloudflare account id
+#   CLOUDFLARE_WORKER_NAME  Worker script name, e.g. `ew-crm`
+#   CLOUDFLARE_HOSTNAME     public hostname, e.g. `crm.ever.works`
+#   DATA_REPOSITORY         data repository NAME (same convention as deploy_vercel.yaml)
+#   GH_TOKEN                optional, only needed when the data repository is private
+#
+# Like the other deploy workflows of this template it never runs on push: deploys are platform-initiated
+# (or started by hand from the Actions tab). It runs on a GitHub-hosted runner by default so that a burst of
+# directory deploys does not land on the self-hosted pool; set the `CLOUDFLARE_DEPLOY_RUNNER` variable to
+# override.
+#
+# Inputs: `environment` (only `production`: a directory has one Worker, so another environment would replace the
+# live site); `commit_sha` deploys that commit (a full commit id of this repository; Ever Works sends one of the
+# dispatched branch) instead of the branch head, e.g. a rollback; `pr_number` is logged only. Ever Works sends
+# `commit_sha` / `pr_number` when it has them, and GitHub refuses a dispatch whose inputs the workflow does not
+# declare (HTTP 422). A commit older than the deploy files the steps below read stops the deploy with an error.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment (only production: one Worker per directory)'
+        required: false
+        default: production
+        type: string
+      commit_sha:
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
+        required: false
+        type: string
+      pr_number:
+        description: 'Pull request number, for the log'
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      environment:
+        required: false
+        default: production
+        type: string
+      commit_sha:
+        required: false
+        type: string
+      pr_number:
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATA_REPOSITORY: 'https://github.com/${{ github.repository_owner }}/${{ secrets.DATA_REPOSITORY }}'
+  GH_TOKEN: ${{ secrets.GH_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_WORKER_NAME: ${{ secrets.CLOUDFLARE_WORKER_NAME }}
+  CLOUDFLARE_HOSTNAME: ${{ secrets.CLOUDFLARE_HOSTNAME }}
+  ENABLE_ISR: 'false'
+
+jobs:
+  deploy:
+    runs-on: ${{ vars.CLOUDFLARE_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Check deploy configuration
+        env:
+          CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_TOKEN || secrets.DEPLOY_TOKEN }}
+          DATA_REPOSITORY_NAME: ${{ secrets.DATA_REPOSITORY }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment || 'production' }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          if [ "$TARGET_ENVIRONMENT" != "production" ]; then
+            echo "::error::Only production deploys are supported: a directory has one Worker, so a '$TARGET_ENVIRONMENT' deploy would replace the live site."
+            exit 1
+          fi
+          sha_re='^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$'
+          # [[ =~ ]] matches the whole value (grep would pass a value with a matching line).
+          if [ -n "$COMMIT_SHA" ] && ! [[ "$COMMIT_SHA" =~ $sha_re ]]; then
+            echo "::error::commit_sha is not a full commit id"
+            exit 1
+          fi
+          missing=""
+          [ -n "$CLOUDFLARE_TOKEN" ] || missing="$missing CLOUDFLARE_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$CLOUDFLARE_WORKER_NAME" ] || missing="$missing CLOUDFLARE_WORKER_NAME"
+          [ -n "$CLOUDFLARE_HOSTNAME" ] || missing="$missing CLOUDFLARE_HOSTNAME"
+          [ -n "$DATA_REPOSITORY_NAME" ] || missing="$missing DATA_REPOSITORY"
+          if [ -n "$missing" ]; then
+            echo "::error title=Cloudflare deploy is not configured::missing repository secrets:$missing"
+            exit 1
+          fi
+          case "$CLOUDFLARE_WORKER_NAME" in
+            *[!a-z0-9-]*|-*|*-) echo "::error::CLOUDFLARE_WORKER_NAME must be lowercase letters, digits and hyphens"; exit 1 ;;
+          esac
+          echo "Deploying $TARGET_REPOSITORY ($TARGET_ENVIRONMENT) to https://$CLOUDFLARE_HOSTNAME as Worker $CLOUDFLARE_WORKER_NAME"
+          if [ -n "$COMMIT_SHA" ]; then echo "Commit: $COMMIT_SHA"; fi
+          if [ -n "$PR_NUMBER" ]; then echo "Pull request: #${PR_NUMBER//[^0-9]/}"; fi
+
+      - uses: actions/checkout@v7
+        with:
+          # Empty = the dispatched branch (or the pushed commit).
+          ref: ${{ inputs.commit_sha }}
+
+      # A rollback runs this workflow on an older tree: stop with a clear error when that tree lacks the files the
+      # deploy steps below read.
+      - name: Check the commit has the deploy files
+        if: ${{ inputs.commit_sha != '' }}
+        env:
+          MCP_ENABLED: ${{ vars.MCP_ENABLED || 'true' }}
+        run: |
+          missing=""
+          [ -f apps/web/scripts/cloudflare-route.ts ] || missing="$missing apps/web/scripts/cloudflare-route.ts"
+          if [ "$MCP_ENABLED" != "false" ] && [ ! -f apps/web/src/worker/mcp-worker.ts ]; then
+            missing="$missing apps/web/src/worker/mcp-worker.ts"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::commit_sha predates the Cloudflare deploy files this workflow needs:$missing"
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.12.1'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build static site
+        env:
+          SITE_URL: https://${{ secrets.CLOUDFLARE_HOSTNAME }}
+          DEPLOY_TARGET: cloudflare
+          # Read-only token for the single data-repository visibility check (fails closed without it).
+          GITHUB_TOKEN: ${{ github.token }}
+          MCP_ENABLED: ${{ vars.MCP_ENABLED || 'true' }}
+        run: pnpm --filter @ever-works/web-minimal build
+
+      - name: Write Cloudflare config
+        working-directory: apps/web
+        env:
+          MCP_ENABLED: ${{ vars.MCP_ENABLED || 'true' }}
+        run: |
+          test -f dist/index.html || { echo "::error::the build produced no dist/index.html"; exit 1; }
+          files=$(find dist -type f | wc -l)
+          echo "Static output: $files files, $(du -sh dist | cut -f1)"
+          if [ "$files" -gt 20000 ]; then
+            echo "::warning::$files files is above the 20,000-file asset limit of some Workers plans"
+          fi
+          # Long-lived caching for content-hashed build assets; HTML stays revalidated.
+          if [ ! -f dist/_headers ]; then
+            cat > dist/_headers <<'HEADERS'
+          /_astro/*
+            Cache-Control: public, max-age=31536000, immutable
+          /pagefind/*
+            Cache-Control: public, max-age=3600
+          /*
+            X-Content-Type-Options: nosniff
+            Referrer-Policy: strict-origin-when-cross-origin
+          HEADERS
+            sed -i 's/^          //' dist/_headers
+          fi
+          node -e '
+            const cfg = {
+              name: process.env.CLOUDFLARE_WORKER_NAME,
+              compatibility_date: "2026-11-01",
+              ...(process.env.MCP_ENABLED !== "false" ? { main: "src/worker/mcp-worker.ts" } : {}),
+              assets: {
+                directory: "./dist",
+                not_found_handling: "404-page",
+                html_handling: "auto-trailing-slash",
+                ...(process.env.MCP_ENABLED !== "false" ? { binding: "ASSETS", run_worker_first: ["/mcp", "/mcp/*", "/a2a", "/.well-known/search"] } : {})
+              },
+              routes: [{ pattern: process.env.CLOUDFLARE_HOSTNAME, custom_domain: true }],
+              workers_dev: false,
+              observability: { enabled: false }
+            };
+            require("fs").writeFileSync("wrangler.deploy.json", JSON.stringify(cfg, null, 2));
+            console.log(JSON.stringify(cfg));
+          '
+
+      - name: Deploy to Cloudflare
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TOKEN || secrets.DEPLOY_TOKEN }}
+          ROUTE_MODE: ${{ vars.CLOUDFLARE_ROUTE_MODE || 'auto' }}
+          CLOUDFLARE_ZONE_NAME: ${{ vars.CLOUDFLARE_ZONE_NAME }}
+          CLOUDFLARE_ROUTE_ADOPT_EXISTING: ${{ vars.CLOUDFLARE_ROUTE_ADOPT_EXISTING }}
+        run: |
+          route() { pnpm exec tsx scripts/cloudflare-route.ts "$@"; }
+          case "$ROUTE_MODE" in
+            auto|custom_domain|route) ;;
+            *) echo "::error::CLOUDFLARE_ROUTE_MODE must be auto, custom_domain or route (got '$ROUTE_MODE')"; exit 1 ;;
+          esac
+          # A hostname that an earlier deploy attached as a route stays a route.
+          if [ "$ROUTE_MODE" = auto ] && route has-route; then ROUTE_MODE=route; fi
+          if [ "$ROUTE_MODE" != route ]; then
+            set +e
+            npx --yes wrangler@4 deploy --config wrangler.deploy.json 2>&1 | tee wrangler-deploy.log
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" = 0 ]; then exit 0; fi
+            if [ "$ROUTE_MODE" = custom_domain ] || ! route is-limit-error wrangler-deploy.log; then exit "$rc"; fi
+            echo "::warning title=Workers custom-domain limit::the zone of $CLOUDFLARE_HOSTNAME is at its Workers custom-domain limit, so it is attached as a Workers route instead"
+          fi
+          route ensure --config wrangler.deploy.json
+          npx --yes wrangler@4 deploy --config wrangler.deploy.json
+
+      - name: Check the live site
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://$CLOUDFLARE_HOSTNAME/" || true)
+            if [ "$code" = "200" ]; then echo "https://$CLOUDFLARE_HOSTNAME/ answers 200"; exit 0; fi
+            echo "attempt $i: HTTP $code (a new custom domain or route needs a minute for DNS + certificate)"
+            sleep 15
+          done
+          echo "::warning::https://$CLOUDFLARE_HOSTNAME/ did not answer 200 yet; the platform poller keeps checking"
+
+      - name: Check the MCP endpoint
+        if: ${{ vars.MCP_ENABLED != 'false' }}
+        run: |
+          body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"deploy-check","version":"1"}}}'
+          if curl -sf -X POST -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "$body" "https://$CLOUDFLARE_HOSTNAME/mcp" | grep -q '"protocolVersion"'; then
+            echo "MCP endpoint https://$CLOUDFLARE_HOSTNAME/mcp answers initialize"
+          else
+            echo "::warning::https://$CLOUDFLARE_HOSTNAME/mcp did not answer an MCP initialize request yet"
+          fi

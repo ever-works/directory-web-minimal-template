@@ -6,6 +6,13 @@ slug: /
 
 # Documentation Index
 
+## Directory chat and commands
+
+- [Set up a public endpoint and choose a placement](guides/directory-chat.md)
+- [Integration and preview boundaries](architecture/directory-chat.md)
+- [Implementation plan](plans/directory-chat.md)
+- [Hosted public releases and agent search](guides/directory-chat.md#optional-hosted-discovery)
+
 > Complete index of all documentation in this repository.
 > Updated: 2026-04-30 (Iteration 219: **multi-option-support Phase 6 of 8 ✅ DELIVERED** — Q10 Starlight docs alternate. New guide at `docs/guides/multi-option/docs-framework.md` documents the swap from Docusaurus 3.x (default) to Starlight (Astro-native, single-stack) including scaffolding via `pnpm create astro@latest --template starlight` (with `npx --yes create-astro@latest` fallback for hosts where pnpm dlx hits `ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND`), workspace wire-up at `@ever-works/docs-starlight`, three content-migration strategies (symlink / build-hook copy / move), sidebar metadata conversion (`_category_.json` → frontmatter `sidebar.order` or `autogenerate.directory`), Vercel deployment plumbing, audit-script hook notes, and tradeoff matrix (versioning / blog / search / stack consistency / bundle size). End-to-end scratch verification ran green on the cron host: `@astrojs/starlight ^0.38.4` + `astro 6.2.0` + `sharp 0.34.5` install in 15.3s; `npx astro check` 0 errors / 0 warnings / 0 hints across 3 files; `npx astro build` 4 pages in 6.96s with Pagefind search index. Q10 follow-up block in `docs/questions.md` flipped from `OPEN — phase queued (Phase 6 of multi-option-support)` to `✅ DELIVERED — Phase 6 complete (iter 219, 2026-04-30)`. `.specify/project.md` Current State header bumped 218 → 219; multi-option-support spec status line updated `OPEN — phases queued` → `OPEN — Phase 6 of 8 ✅ DELIVERED iter 219, 7 phases queued`. `tmp/` added to `.gitignore` to cover scratch verification dirs (`tmp/q10-starlight-verify/` cleanup deferred — Windows file-lock on node_modules; will retire on next clean tick). `pnpm audit:docs` 9/9 PASS first try after fixing structural-link drift introduced by the new guide's nested location (the audit-runner's link-drift class only whitelists single-`../` relative paths into the canonical `docs/` subtrees; a 2-levels-deep file at `docs/guides/multi-option/` cannot use markdown relative links to its peers without touching the whitelist — this iteration sidesteps the issue by citing peer paths as inline code rather than markdown links, with a footnote in the guide explaining the audit-script-whitelist constraint and the option to extend the whitelist in a future iteration if multi-level relative links become a recurring pattern). Per-iteration verification gates (typecheck / lint / test) skipped this tick — Phase 6 is pure-docs delivery and lands no source code; the doc-quality audit class fully covers the surface that changed. Iteration 218 history below.)
 >
@@ -244,6 +251,8 @@ slug: /
 
 ## Spec Kit (.specify/)
 
+- **features/directory-chat.md** covers optional chat placement, commands and the canvas.
+
 > These files live in the `.specify/` directory at the repository root.
 > View them on GitHub or in the cloned repository.
 
@@ -282,8 +291,13 @@ slug: /
 - **features/audit-docs-script.md** — `scripts/audit-docs.ts` executable codification of `AGENTS.md § Doc-Quality Audit Checklist` greps as a single `pnpm audit:docs` runner (iter 149: 6 audit classes + 1 cross-file parity check; ✅ RESOLVED iter 149 → wired into CI as PR-blocking step iter 150) ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/audit-docs-script.md))
 - **features/audit-docs-self-parity.md** — `audit-docs.ts` self-parity audit class — checklist ↔ runner parity self-validation (iter 151: 7th audit class; `auditChecklistRunnerParity()` reads `AGENTS.md` directly with `node:fs` and asserts 1:1 parity between `### ` sub-section headings and the in-script `EXPECTED_MAPPING` table; closes iter-149's "Next Steps #1"; ✅ RESOLVED iter 151) ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/audit-docs-self-parity.md))
 - **features/audit-docs-matrix-prose.md** — `audit-docs.ts` matrix-prose count parity audit class — `**N-package matrix**` total claim ↔ canonical 3-cohort breakdown sum parity (iter 161: 8th audit class; `auditMatrixProseCountParity()` reads `.specify/project.md` directly with `node:fs` and asserts `(high-churn cohort, X) + (iter-N lifted, Y) + (deferred cohort, Z) == N`; codify-trigger fired iter-160 after 2 drift instances per iter-156 deferral #9 codify-then-execute meta-pattern; ✅ RESOLVED iter 161) ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/audit-docs-matrix-prose.md))
+- **features/directory-experience.md** — Directory experience v2 (2026-11-21, ✅ implemented): works.yml-driven header/footer, quick search, Classic / Modern Grid layouts, filters, sort, views, infinite scroll, logos with fallbacks, alternatives, submit flow, SEO. ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/directory-experience.md))
+- **features/agent-access.md** — Agent Access Contract v1 (2026-11-21, ✅ implemented, shared with the full template): llms.txt, `/data/*.json` read API, OpenAPI, `/.well-known/mcp.json`, RFC 9727 API catalog, MCP server at `/mcp`. ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/agent-access.md))
+- **features/cloudflare-deploy.md** — Cloudflare deploy (2026-11-22, ✅ implemented): one Worker per directory on a Workers Custom Domain, falling back to a Workers route `<host>/*` with a proxied `AAAA 100::` record once the zone holds 100 custom domains (`CLOUDFLARE_ROUTE_MODE`). ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/cloudflare-deploy.md))
 - **features/multi-option-support.md** — Multi-option support umbrella spec (iter 218 user pivot, OPEN — phases queued): keep every existing default (Preact / Tailwind / config-file plugins / Pagefind / Astro built-in image / Docusaurus / isomorphic-git / pageview-only analytics) and add **alternates** for Q1 (UI framework), Q2 (CSS strategy), Q4 (plugin auto-discovery), Q5 (search backends), Q9 (image services), Q10 (Starlight docs), Q18 (git adapters), Q20 (analytics events + consent). 8 independent phases, paired plan at `docs/plans/multi-option-support.md`. ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/multi-option-support.md))
 - **features/works-config-path.md** — `.works/works.yml` site config path migration spec (implemented 2026-05-09): canonical config path is `.works/works.yml`. ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/works-config-path.md))
+- **features/item-relations.md**: Item relations v1 (2026-12-07, implemented, data contract shared with the full template): `relations` in item YAML, the relations panel of item pages, `/alternatives/<slug>` and `/alternatives`, `relations` in `/items.json`. ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/item-relations.md))
+- **features/open-data-feeds.md**: Open data links (2026-12-07, implemented): `/feed.xml`, footer links to `/items.json`, `/llms.txt` and `/feed.xml`, every item listed in `llms.txt`. ([view on GitHub](https://github.com/ever-works/directory-web-minimal-template/blob/main/.specify/features/open-data-feeds.md))
 
 ## Guides
 
@@ -305,3 +319,5 @@ slug: /
 
 - [questions.md](questions.md) — Open questions and decisions (Q1-Q28 with defaults)
 - [log.md](log.md) — Change log (all iterations tracked)
+
+See [Directory chat](guides/directory-chat.md) for optional hosted public releases and source links.

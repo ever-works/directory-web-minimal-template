@@ -7,6 +7,7 @@ import { parse as parseYaml } from 'yaml';
 import type { DataAdapter } from '@ever-works/adapters';
 import type { ItemData } from '../types/index.js';
 import { coreLogger } from '../logger.js';
+import { parseItemRelations } from '../relations.js';
 
 /**
  * Parse a single item YAML file into an ItemData object.
@@ -77,6 +78,14 @@ async function parseItem(adapter: DataAdapter, slug: string): Promise<ItemData |
         }
         if (typeof data['markdown'] === 'string') {
             item.markdown = data['markdown'];
+        }
+
+        // The YAML value was copied as-is by the spread above; keep only usable entries, and no key when none is left.
+        const relations = parseItemRelations(data['relations']);
+        if (relations.length > 0) {
+            item.relations = relations;
+        } else {
+            delete item.relations;
         }
 
         return item;

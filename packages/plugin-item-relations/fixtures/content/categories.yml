@@ -1,0 +1,8 @@
+- id: "workflow-automation"
+  name: "Workflow Automation"
+
+- id: "team-chat"
+  name: "Team Chat"
+
+- id: "developer-tools"
+  name: "Developer Tools"

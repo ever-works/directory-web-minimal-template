@@ -1,0 +1,86 @@
+---
+/**
+ * ItemRelations: the relations panel of an item page (item relations v1): one group per relation section, each a
+ * heading and a row of links. An outside product with a website gets a small external link next to its name
+ * (`rel="nofollow noopener noreferrer"`). Renders nothing when there is no section.
+ *
+ * Sections come from `itemRelationSections()` of `@ever-works/plugin-item-relations`; this component only needs
+ * their shape.
+ *
+ * Hooks: `[data-component="item-relations"]`, `[data-part="group"]` (with `data-relation="<section id>"`),
+ * `[data-part="link"|"name"|"external"|"all-alternatives"]`.
+ *
+ * @example
+ * ```astro
+ * <ItemRelations name="Flowpilot" sections={sections} alternatives={{ href: '/alternatives/flowpilot', label: 'Flowpilot alternatives (2)' }} />
+ * ```
+ */
+import Icon from './Icon.astro';
+
+/** One name in a group: a link, or plain text, with an optional website. */
+export interface ItemRelationEntryView {
+    name: string;
+    href: string | null;
+    externalUrl: string | null;
+}
+
+/** One group of the panel. */
+export interface ItemRelationSectionView {
+    id: string;
+    heading: string;
+    entries: ItemRelationEntryView[];
+}
+
+interface Props {
+    /** Name of the item the page is about (accessible name of the panel) */
+    name: string;
+    sections: ItemRelationSectionView[];
+    /** Link to the item's alternatives page, when it has one */
+    alternatives?: { href: string; label: string } | null | undefined;
+}
+
+const { name, sections, alternatives } = Astro.props;
+const headingId = (id: string) => `relations-${id}`;
+---
+
+{sections.length > 0 && (
+    <section class="dw-panel dw-relations" data-component="item-relations" aria-label={`${name} relations`}>
+        {sections.map((section) => (
+            <div class="dw-relations-group" data-part="group" data-relation={section.id}>
+                <h2 id={headingId(section.id)}>{section.heading}</h2>
+                <ul class="dw-relations-list" aria-labelledby={headingId(section.id)}>
+                    {section.entries.map((entry) => (
+                        <li>
+                            {entry.href !== null ? (
+                                <a class="dw-chip" href={entry.href} data-part="link">{entry.name}</a>
+                            ) : (
+                                <span class="dw-chip" data-part="name">{entry.name}</span>
+                            )}
+                            {entry.externalUrl && (
+                                <a
+                                    class="dw-relations-external"
+                                    href={entry.externalUrl}
+                                    target="_blank"
+                                    rel="nofollow noopener noreferrer"
+                                    data-part="external"
+                                    aria-label={`${entry.name} website (opens in a new tab)`}
+                                    title={`${entry.name} website`}
+                                >
+                                    <Icon name="external" class="dw-icon-sm" />
+                                </a>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        ))}
+        {alternatives && (
+            <p class="dw-relations-all">
+                <a href={alternatives.href} data-part="all-alternatives">
+                    {alternatives.label}
+                    <Icon name="arrow-right" class="dw-icon-sm" />
+                </a>
+            </p>
+        )}
+    </section>
+)}

@@ -1,0 +1,71 @@
+---
+/**
+ * Alternatives Index: every product that has an alternatives page (item relations v1,
+ * `.specify/features/item-relations.md`), as a chip with its number of alternatives, most alternatives first.
+ *
+ * A rest parameter so that `/alternatives` is built only when at least one alternatives page exists: a data repository
+ * without relations gets no page here, and `/alternatives` stays a 404 as it is today.
+ * JSON-LD: BreadcrumbList.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getContent } from '../../lib/content';
+import { getSite } from '../../lib/site';
+import { relationIndexOf } from '../../lib/relations';
+import { breadcrumbJsonLd } from '../../lib/structured-data';
+import { ALTERNATIVES_INDEX_PATH, alternativesPath } from '@ever-works/plugin-item-relations';
+import type { AlternativesTarget } from '@ever-works/plugin-item-relations';
+import Breadcrumbs from '@ever-works/ui/astro/Breadcrumbs.astro';
+
+export async function getStaticPaths() {
+    const content = await getContent();
+    if (relationIndexOf(content).alternativesTargets.length === 0) {
+        return [];
+    }
+    return [{ params: { index: undefined } }];
+}
+
+const site = await getSite();
+const { config } = site.content;
+const targets = relationIndexOf(site.content).alternativesTargets;
+
+/** "Flowpilot, Zenflow and 3 more", for the meta description. */
+function exampleTargetNames(list: readonly AlternativesTarget[]): string {
+    const names = list.slice(0, 8).map((target) => target.name).join(', ');
+    const rest = list.length - 8;
+    if (rest <= 0) {
+        return names;
+    }
+    return `${names} and ${rest} more`;
+}
+
+function productsNoun(total: number): string {
+    if (total === 1) {
+        return 'product';
+    }
+    return 'products';
+}
+
+const countText = `${targets.length} ${productsNoun(targets.length)} with alternatives`;
+const description = `Alternatives on ${config.company_name}: ${exampleTargetNames(targets)}.`;
+---
+
+<BaseLayout
+    title={`Alternatives to ${targets.length} ${productsNoun(targets.length)}`}
+    description={description}
+    canonicalUrl={ALTERNATIVES_INDEX_PATH}
+    jsonLd={[breadcrumbJsonLd(site, [{ name: 'Home', path: '/' }, { name: 'Alternatives', path: ALTERNATIVES_INDEX_PATH }])]}
+>
+    <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Alternatives' }]} />
+
+    <section data-component="alternatives-index">
+        <h1 data-part="heading">Alternatives</h1>
+        <p style="color:var(--muted-foreground);margin-bottom:1.5rem">{countText}</p>
+        <div class="dw-tag-cloud" data-component="alternatives-list" style="gap:0.5rem">
+            {targets.map((target) => (
+                <a href={alternativesPath(target.slug)} class="dw-chip" style="font-size:0.875rem;padding:0.35rem 0.85rem" data-part="target">
+                    {target.name} <span class="dw-chip-count">{target.alternatives.length}</span>
+                </a>
+            ))}
+        </div>
+    </section>
+</BaseLayout>

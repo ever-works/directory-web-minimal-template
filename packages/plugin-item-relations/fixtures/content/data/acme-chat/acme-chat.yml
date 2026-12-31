@@ -1,0 +1,7 @@
+name: "Acme Chat"
+description: "Team chat with threads, calls and shared channels between companies."
+source_url: "https://acme-chat.example.com"
+category: "team-chat"
+tags: ["saas"]
+updated_at: "2026-11-20 11:00"
+status: "approved"

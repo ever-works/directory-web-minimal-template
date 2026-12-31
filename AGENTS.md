@@ -126,6 +126,14 @@ Every document, specification, code file, and decision MUST comply with these ru
 3. Proceed with the default choice
 4. Owner will review and adjust later
 
+## Code navigation: Graphify
+
+Machines that work on this repo may keep a local [Graphify](https://github.com/Graphify-Labs/graphify) knowledge graph of the code in `graphify-out/` (per-machine build output, refreshed nightly, never committed).
+
+- When a graph exists (`graphify-out/graph.json` in this checkout or, in a git worktree, in the primary checkout), answer code questions with `graphify query "<question>"`, `graphify path "<A>" "<B>"` or `graphify explain "<symbol>"` first, then open the files it points to. In a worktree, pass the primary checkout's graph with `--graph <primary checkout>/graphify-out/graph.json`; it does not know the files your branch added or changed, so search those directly (`git grep`, `rg`), and fall back to a normal search whenever the graph has no answer.
+- After changing code in a checkout that has its own `graphify-out/`, run `graphify update .` (AST only: no LLM, no cost). Never build a new graph inside a worktree: use the primary checkout's graph and search your branch's own changes directly.
+- Never commit `graphify-out/` (it is in `.gitignore`).
+
 ## File Structure Conventions
 
 ```
@@ -153,6 +161,8 @@ apps/web/
 ```
 
 ## Data Contracts
+
+Directory chat is opt-in. See [the configuration guide](docs/guides/directory-chat.md) and [the feature spec](.specify/features/directory-chat.md). Keep the public protocol in `packages/plugin-directory-chat` and preserve header search on sites without chat.
 
 ### Item (from `.content/data/<slug>/<slug>.yml`)
 ```typescript
@@ -592,7 +602,7 @@ These are internal to the `@ever-works/ui` package — imported via relative pat
 
 ## Available Plugins (packages/plugin-*)
 
-All 10 plugins are available as packages. The **web template** (`apps/web`) registers 7 by default; the **sample apps** register all 10. To enable an opt-in plugin, import it in your `plugins.config.ts` and add it to the `definePlugins([])` array.
+All 11 plugins are available as packages. The **web template** (`apps/web`) registers 9 by default; the **sample apps** register 10, every plugin but item relations. To enable an opt-in plugin, import it in your `plugins.config.ts` and add it to the `definePlugins([])` array.
 
 | Plugin | Purpose | Default |
 |--------|---------|---------|
@@ -606,3 +616,4 @@ All 10 plugins are available as packages. The **web template** (`apps/web`) regi
 | `plugin-breadcrumbs` | Auto-generate breadcrumb trails for all page types | Opt-in |
 | `plugin-analytics` | Privacy-friendly analytics (Plausible, Umami, Fathom, GA4, custom) | Opt-in |
 | `plugin-related-items` | Compute related items based on shared tags/categories | Opt-in |
+| `plugin-item-relations` | Declared item relations: item page panel, `/alternatives` pages, `relations` in `/items.json` | Yes |

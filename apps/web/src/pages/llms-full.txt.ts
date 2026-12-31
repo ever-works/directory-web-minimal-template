@@ -14,7 +14,12 @@ import type { APIRoute } from 'astro';
 import { getContent } from '../lib/content';
 import { generateLlmsFullTxt } from '@ever-works/plugin-seo';
 
-export const GET: APIRoute = async () => {
+import { directorySummary } from '../lib/hosted';
+import { isMcpEnabled } from '../lib/site';
+
+export const GET: APIRoute = async ({ isPrerendered }) => {
+    const hosted = await directorySummary(true, isPrerendered, isMcpEnabled());
+    if (hosted) return hosted;
     const { items, categories, tags, comparisons, config } = await getContent();
 
     const description =

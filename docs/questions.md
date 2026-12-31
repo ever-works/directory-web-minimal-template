@@ -5,6 +5,10 @@ sidebar_label: "Questions"
 
 # Open Questions
 
+## Which service should handle public directory questions?
+
+**[DEFAULT]** The publisher chooses a public endpoint per directory. Chat stays off until the publisher enables it and supplies a valid endpoint. This works on a static host, including one where the publisher cannot run a server. See [Directory chat](guides/directory-chat.md).
+
 > Questions that need answers. Each has a `[DEFAULT]` choice that we proceed with unless overridden.
 > Owner reviews these and provides final decisions.
 
@@ -2006,3 +2010,102 @@ applies between multi-option-cohort phases (no new audit-class inventions;
 light-touch verification ticks during pure-cron-tick runs; per-phase
 landing comes with its own `docs/log.md` entry per the plan).
 
+
+## Q30: Directory experience v2 + Agent Access — design decisions (2026-11-21)
+
+Context: `.specify/features/directory-experience.md` and `.specify/features/agent-access.md`. Defaults chosen so
+the work could ship overnight; each can be changed without touching the data contract.
+
+1. **Client search/filter engine** — **[DEFAULT] compact JSON index + shared ranking** (`/data/search-index.json`,
+   `@ever-works/agent-api/search`), loaded on first interaction. Alternatives: Pagefind UI (full-text over every
+   page, chunked; heavier UI bundle, no structured filters), or embedding all items in the page (too heavy for
+   3,200-item directories). Pagefind indexing still runs (`plugin-search`) for anyone who wants its UI.
+2. **Favicon fallback service** — **[DEFAULT] DuckDuckGo icons** (`icons.duckduckgo.com/ip3/<host>.ico`: no
+   cookies, 404 for unknown sites so the monogram shows). Alternative: Google S2 (sharper icons, Google request per
+   visitor). Change in `packages/ui/src/lib/directory-format.ts` (`faviconUrl`).
+3. **Item JSON-LD type** — **[DEFAULT] `SoftwareApplication`** (most directories list software), overridable per
+   directory with `seo.item_type` in works.yml. No ratings or offers are emitted because the data has none.
+4. **Where `/mcp` runs on static hosts** — **[DEFAULT] a tiny Worker script on the same Cloudflare Worker**,
+   `run_worker_first` limited to `/mcp`, reading the site's own `/data/*.json` through the assets binding.
+   Alternatives: one central MCP hub for all Ever Works directories (cross-directory search; needs its own
+   service), or no MCP on static hosts. Opt out with the repository variable `MCP_ENABLED=false`.
+5. **Submission flow without a backend** — **[DEFAULT] GitHub "create new file" pull request**, then issue, then
+   email; `submit.url` overrides with an external form (e.g. a platform form). Repository visibility is checked
+   once per build; private repositories never get public GitHub links.
+6. **Default homepage layout** — **[DEFAULT] Classic** (sidebar), matching the full template and the platform's
+   `layout_default: home1`. Visitors can switch; `layout_default: home2` makes Modern Grid the default.
+7. **MCP `Origin` check** — **[DEFAULT] off** (`handleMcpRequest(…, { allowedOrigins })` enables it). The transport
+   spec asks servers to validate `Origin` against DNS rebinding, which matters for local servers and servers with
+   private data; directory MCP servers serve only public, read-only data with CORS `*`, so any origin may call them.
+   Requests without an `Origin` header (non-browser MCP clients) are always allowed.
+8. **Data-repository visibility check fails closed** — GitHub links (Submit via PR, Suggest an edit, Data on GitHub)
+   appear only when the API answers `private: false`; any error hides them. `DATA_REPOSITORY_PUBLIC=true|false`
+   skips the check. The Cloudflare workflow passes `github.token` so the call is not rate-limited.
+
+## Q31: Directories past Cloudflare's 100 custom domains per zone (2026-11-22)
+
+Context: `.specify/features/cloudflare-deploy.md`. On 2026-11-22 the `ever.works` zone held 100 Workers Custom
+Domains (99 directories plus the directory hub), and the next directory deploy failed with API error `100122`.
+
+1. **What happens past the limit** — **[DEFAULT] fall back to a Workers route `<host>/*` automatically**
+   (`CLOUDFLARE_ROUTE_MODE=auto`). Alternatives: fail as before and ask Cloudflare for a higher limit (the zone
+   owner can still do that; the fallback does not prevent it), or move every directory to routes (needless churn
+   for 100 working sites).
+2. **DNS for route hostnames** — **[DEFAULT] one proxied `AAAA <host> 100::` record per hostname, created by the
+   workflow, never touching existing records**. Alternative: one proxied wildcard `*.zone` record. It needs no
+   per-site record, but it makes every unknown subdomain of the zone resolve to Cloudflare, which is a zone-wide
+   decision for its owner.
+3. **A hostname that already has a DNS record** — **[DEFAULT] stop the deploy** unless the record is the one the
+   workflow made for this Worker, because a `<host>/*` route would take over whatever the record serves.
+   `CLOUDFLARE_ROUTE_ADOPT_EXISTING=true` reuses a proxied record on purpose. Alternative: reuse any proxied record
+   (simpler, but a typo in `CLOUDFLARE_HOSTNAME` could silently hijack another live site).
+4. **One Worker per hostname** — **[DEFAULT] kept** (1,000 routes per zone is the next ceiling). Past that,
+   Cloudflare points to Workers for Platforms (one dispatch Worker, per-site user Workers), which would be a
+   platform change rather than a template one.
+
+## Q32: Item relations and open-data links, decisions (2026-12-07)
+
+Context: `.specify/features/item-relations.md` (data contract item relations v1, shared with the full template) and
+`.specify/features/open-data-feeds.md`.
+
+1. **Where relations are resolved**: **[DEFAULT] parsing in `@ever-works/core` (one item at a time, in the loader),
+   resolution against the other items and every view in `@ever-works/plugin-item-relations`**. The plugin writes the
+   resolved list back to `item.relations`; the page helpers resolve again on their own, so the pages stay correct if
+   a site drops the plugin. Alternative: resolve in the core content reader (one less package, but core grows a
+   feature).
+2. **Two "Alternatives to {name}" headings**: the item page already has a similar-items section titled
+   "Alternatives to {name}" (tags and category). **[DEFAULT] when the relations panel shows the incoming
+   "Alternatives to {name}" group, the similar-items section is titled "Similar to {name}"**; its content does not
+   change, and pages without that group keep the old title. Alternatives: show the declared alternatives as cards in
+   that section (changes what the section lists), or keep both headings (two identical headings on one page).
+3. **Unknown relation types on the target's page**: **[DEFAULT] shown under "Related" on both items**, because an
+   unknown type has no known direction. Alternative: only on the item that declares it.
+4. **Open-source mark on `/alternatives/<target>`**: **[DEFAULT] only for an item that declared
+   `open_source_alternative_to` toward that target**. An item listed because the target itself declared the relation
+   is not marked. Alternative: mark every item that declares `open_source_alternative_to` anywhere (the contract asks
+   writers to use that type only for open-source items).
+5. **Footer link to `/alternatives`**: **[DEFAULT] in the "Explore" column, only when the page exists**. No header
+   navigation entry. Alternative: a header entry like Categories and Tags.
+6. **Footer "RSS feed" link**: **[DEFAULT] now points at `/feed.xml`** (same entries as `/rss.xml`, which stays
+   advertised in `<head>` and `llms.txt`). Alternative: two footer links, one per address.
+7. **Items in `llms.txt`**: **[DEFAULT] every item, one line each, first sentence capped at 120 characters**, grouped
+   by primary category. About 1 MB for 5,000 items. Alternatives: cap the number of items per category and point to
+   `/llms-full.txt` for the rest, or drop descriptions past a size budget.
+
+## Q33: Pages rendered at once during `astro build` (2026-12-07; RESOLVED 2026-12-08)
+
+> Status: RESOLVED 2026-12-08. The maintainer chose the default for every directory (point 1 as written).
+
+Context: `.specify/features/cloudflare-deploy.md` § Build time. Astro renders one page at a time unless
+`build.concurrency` is set. A directory with several thousand items spends most of its build there, and the
+Cloudflare deploy job stops after 30 minutes. The deploy workflows cannot pass a new variable to the build.
+
+1. **Default** — **[DEFAULT] the CPU count, at most 4**, for every directory built from the template. The pages are
+   the same; only the build time changes. Alternative: keep one page at a time and let each directory opt in with
+   `BUILD_CONCURRENCY` (no directory deployed by the current workflows could opt in).
+2. **Override** — **[DEFAULT] `BUILD_CONCURRENCY`**, a positive whole number; `1` gives Astro's own behaviour.
+   Any other value is ignored with a warning.
+
+## Hosted directory release
+
+[DEFAULT] Use live, anonymous publication metadata only when the operator pins both service and directory origins. A static host without a request-time handler may advertise the directory address but must not freeze a revocable listing in its summary.

@@ -4,13 +4,14 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "test:chat": "playwright test --config directory-chat.config.ts",
         "test:e2e": "playwright test",
         "test:e2e:ui": "playwright test --ui",
         "clean": "rm -rf test-results playwright-report"
     },
     "devDependencies": {
         "@ever-works/tsconfig": "workspace:*",
-        "@playwright/test": "^1.59.1",
+        "@playwright/test": "^1.65.1",
         "typescript": "^6.0.3"
     }
 }

@@ -15,6 +15,11 @@ name: Production deployment
 # noise). The minimal template's deploys are platform-initiated only.
 # Users who want a manual production deploy can run this workflow from the
 # Actions tab.
+#
+# Ever Works dispatches it with the same inputs as deploy_vercel.yaml
+# (`environment`, plus `commit_sha` / `pr_number` when it has them; GitHub
+# refuses a dispatch whose inputs the workflow does not declare, HTTP 422) and
+# they are passed on unchanged.
 
 on:
   workflow_dispatch:
@@ -23,6 +28,14 @@ on:
         description: 'Vercel environment to deploy to (production, preview, staging)'
         required: false
         default: production
+        type: string
+      commit_sha:
+        description: 'Commit to deploy, a full commit id (default: the branch head)'
+        required: false
+        type: string
+      pr_number:
+        description: 'Pull request number, for the log'
+        required: false
         type: string
 
 permissions:
@@ -44,3 +57,17 @@ jobs:
     secrets: inherit
     with:
       environment: ${{ inputs.environment || 'production' }}
+      commit_sha: ${{ inputs.commit_sha }}
+      pr_number: ${{ inputs.pr_number }}
+
+  Cloudflare:
+    # The platform's `cloudflare` deploy provider sets DEPLOY_PROVIDER=cloudflare
+    # and dispatches deploy_cloudflare.yaml directly; this job lets a manual
+    # "Production deployment" run from the Actions tab reach the same path.
+    if: ${{ vars.DEPLOY_PROVIDER == 'cloudflare' }}
+    uses: ./.github/workflows/deploy_cloudflare.yaml
+    secrets: inherit
+    with:
+      environment: ${{ inputs.environment || 'production' }}
+      commit_sha: ${{ inputs.commit_sha }}
+      pr_number: ${{ inputs.pr_number }}

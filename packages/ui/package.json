@@ -20,7 +20,10 @@
         "./preact/ThemeToggle": "./src/preact/ThemeToggle.tsx",
         "./preact/LayoutSwitcher": "./src/preact/LayoutSwitcher.tsx",
         "./preact/ItemBrowser": "./src/preact/ItemBrowser.tsx",
-        "./preact/MobileMenu": "./src/preact/MobileMenu.tsx"
+        "./preact/MobileMenu": "./src/preact/MobileMenu.tsx",
+        "./styles/*": "./src/styles/*",
+        "./lib/directory-format": "./src/lib/directory-format.ts",
+        "./client/*": "./src/client/*"
     },
     "scripts": {
         "typecheck": "tsc --noEmit",
@@ -40,7 +43,9 @@
         "@ever-works/plugin-analytics": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
-        "tailwind-merge": "^3.5.0"
+        "fuzzysort": "^4.0.2",
+        "tailwind-merge": "^3.5.0",
+        "@ever-works/agent-api": "workspace:*"
     },
     "peerDependencies": {
         "astro": "^6.1.9",
@@ -49,8 +54,8 @@
     "devDependencies": {
         "@ever-works/eslint-config": "workspace:*",
         "@ever-works/tsconfig": "workspace:*",
-        "@playwright/experimental-ct-react": "^1.59.1",
-        "@playwright/test": "^1.59.1",
+        "@playwright/experimental-ct-react": "1.61.1",
+        "@playwright/test": "1.61.1",
         "@testing-library/preact": "^3.2.4",
         "@types/node": "^26.6.5",
         "astro": "^6.1.9",

@@ -3,6 +3,316 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2026-12-21 — Hosted citations
+
+[Directory chat](guides/directory-chat.md#optional-hosted-discovery) checks optional citation offsets against each public description before displaying a reply or restoring tab history. Earlier replies can omit offsets.
+
+## 2026-12-21 — Hosted agent search
+
+[Hosted search](guides/directory-chat.md#optional-hosted-discovery) now identifies the approved publication, limits links to public pages and disables caching on the Worker and Astro server. A missing publication stops the search. Local directory search keeps its cache policy. Both A2A message formats name the release in text and optional JSON replies. Hosted directory information now advertises search and both agent protocols when enabled. Hosted Agent Cards require a current publication. Both card URLs disable caching on all builds. The Worker rechecks the directory marker before using a cached local catalog ([#107](https://github.com/ever-works/directory-web-minimal-template/pull/107)).
+
+## 2026-12-20 — Hosted directory citations
+
+The [directory chat plugin](guides/directory-chat.md) now rejects uncited hosted answers unless the service explicitly reports insufficient evidence. The no-evidence response displays no preview.
+
+## 2026-12-15 — Directory chat and header commands
+
+The header now offers quick search and commands on every directory page. The optional [directory chat plugin](guides/directory-chat.md) adds two sidebar positions, two corner launchers and dedicated chat and canvas pages. It requires a public endpoint and an explicit opt-in. The template keeps the existing listing views and uses their category controls.
+
+## 2026-12-08: Static pages rendered in parallel during the build
+
+Astro renders one page at a time unless `build.concurrency` is set, and a directory with several thousand items
+spent most of its build there: 7,250 items took 1,192 s on an 8-CPU machine, close to half of the Cloudflare deploy
+job's 30 minutes before install and upload.
+
+- **`apps/web/astro.config.ts`:** `build.concurrency` comes from `BUILD_CONCURRENCY` when it is a positive whole
+  number, otherwise from the CPU count, at most 4 (`apps/web/scripts/build-concurrency.ts`). The deploy workflows
+  pass no new variable, so every directory gets the default; `BUILD_CONCURRENCY=1` restores one page at a time.
+- **Result:** the same 7,250 items build in 724 s (rendering 888 s → 331 s) with the same files, apart from the
+  generation time in `items.json` and `llms-full.txt`; peak heap stays near 1.1 GB.
+- **Tests:** `apps/web/scripts/build-concurrency.test.ts`.
+- **Docs:** `.env.example`, `CLAUDE.md`, the deployment guide ("Build time"), spec `.specify/features/cloudflare-deploy.md`
+  ("Build time") and `docs/questions.md` Q33.
+
+## 2026-12-08: Vercel deploys send the static headers of `_headers`
+
+`apps/web/public/_headers` gives `/data/*`, the Agent Cards, `llms.txt`, `items.json`, the `.md` pages and the
+discovery documents their CORS, cache and content-type headers, and every page its security headers. Cloudflare and
+Netlify read that file; Vercel ignores it, so on Vercel those files went out with no `Access-Control-Allow-Origin`
+and a browser agent on another site could not read them.
+
+- `apps/web/vercel.json` gains a `headers` block with the same rules (`*` written as `(.*)`).
+- `apps/web/scripts/vercel-headers.test.ts` parses `_headers` and requires `vercel.json` to match it rule for rule,
+  so a header added to one file and not the other fails the tests.
+
+## 2026-12-08: A2A agent and agent search review fixes
+
+Review of the A2A change below (PR #91), with the fixes the full template's review applied to the same contract
+(ever-works/directory-web-template#1276, Spec 069 there):
+
+- **`/a2a` envelope:** `"jsonrpc": "2.0"` is required (`-32600` otherwise); a request whose `id` is `null` gets its
+  response (only a message without `id` is a notification, 202); a named `A2A-Version` must match the send method
+  (`message/send` with `1.0` or `SendMessage` with `0.3` → `-32601`; with no version named the method decides); a
+  message that names a `taskId` → TaskNotFound (`-32001`), since the agent keeps no tasks.
+- **Results:** the `get_item` data part is the `ItemDetail` itself, as MCP `get_item` returns it (it was
+  `{ item, json }`; the JSON URL is in the Markdown part). A query with no letter or digit (`q=-`) matched every item
+  under "best match first"; it now gets the no-match answer, on `/.well-known/search` and in A2A. Caller text echoed
+  in the Markdown (query, category, tag, slug) is escaped, so `?q=[x](url)` no longer renders a link.
+- **OpenAPI:** `/a2a` documents the 202 notification answer and a JSON part that depends on `acceptedOutputModes`;
+  `q` loses `maxLength: 500` and says only the first 500 characters are used.
+- **Card hosting:** `apps/web/public/_headers` gives `/.well-known/agent-card.json` and `/.well-known/agent.json` CORS
+  `*` (and the read API's `Cache-Control`) on Cloudflare static deploys, as `/.well-known/mcp.json` has; browser-based
+  A2A clients could not read the card cross-origin.
+- **Tests:** `a2a.test.ts`, `agent-search.test.ts`, `build.test.ts` (new cases for each point above).
+
+## 2026-12-07: Item relations review fixes
+
+Found while reviewing the item relations change below (PR #94):
+
+- **A long outside name no longer breaks the build.** An alternatives page is the folder `alternatives/<slug>/`, and
+  a file name holds at most 255 bytes, so a name whose slug passed that limit failed the static build. Relation texts
+  (`type`, `item`, `name`) longer than 200 characters are now ignored and a target slug longer than 251 characters
+  gets no page (the relation still shows on the item page as text), the limits the full template uses. `item` and
+  `name` also have their whitespace runs collapsed, as there.
+- **Relation types:** a type with a character outside `a-z`, `0-9` and `_` is skipped, as in the full template, so
+  `/items.json` gives the same relations for the same data in both templates.
+- **Headings:** an item name with `$&`, `$'` or `$$` is put into "Alternatives to {name}" and the other incoming
+  headings as written (it was read as a replacement pattern).
+
+## 2026-12-07: Item relations, alternatives pages and open-data links
+
+An item's YAML can now declare how it relates to other products (`relations:`, item relations v1, shared with the
+full template). A data repository without `relations` builds the same pages as before, apart from the new footer and
+`<head>` links below.
+
+- **Relations panel:** item pages show one group per relation type, both directions ("Alternative to" on the item that
+  declares it, "Alternatives to {name}" on the target). Symmetric types (competitors, integrations) merge both sides;
+  a type the template does not know yet shows under "Related". Products outside the directory show by name, with a
+  small external link when the data gives a website. When the panel already has an "Alternatives to {name}" group, the
+  similar-items section below it is titled "Similar to {name}".
+- **Alternatives pages:** `/alternatives/<slug>` lists every item declared as an alternative to a product, both
+  directions, featured first; items declared as open-source alternatives carry an "Open source" note on their card.
+  `/alternatives` lists the products that have alternatives, most first, and the footer links to it. Neither page
+  exists without relations. Both are in the sitemap.
+- **`/items.json`:** items with relations get a `relations` list; other entries keep their shape.
+- **Open data:** `/feed.xml` serves the same RSS entries as `/rss.xml` (which stays) and every page advertises it in
+  `<head>`. The footer's "For developers & AI" column links to `/items.json` ("Open data (JSON)") and its "RSS feed"
+  link now points at `/feed.xml`. `llms.txt` lists every item with its link and first sentence, grouped by primary
+  category, after the categories.
+- **Code:** parsing in `@ever-works/core` (`parseItemRelations`, the item loader), resolution and page data in the new
+  `@ever-works/plugin-item-relations`, the `ItemRelations` component and an optional card note in `@ever-works/ui`,
+  `buildLlmsItemSections` in `@ever-works/agent-api`. A fixture data set with relations lives in
+  `packages/plugin-item-relations/fixtures/content`.
+- **Docs:** specs `.specify/features/item-relations.md` and `.specify/features/open-data-feeds.md`, decisions in
+  `docs/questions.md` Q32.
+
+## 2026-12-07 — Cloudflare route fallback: no DNS record when a proxied wildcard covers the host
+
+The `ever.works` zone is on Cloudflare's Free plan, which allows 200 DNS records, and it holds 181. It now also has a
+proxied `*.ever.works` record. A Workers route receives traffic for any proxied hostname, including one that only the
+wildcard answers, so the route fallback no longer needs a record of its own for each directory past the 100 custom
+domains.
+
+- **`cloudflare-route.ts ensure`:** when the hostname has no A/AAAA/CNAME record, and a **proxied** `*.<direct parent>`
+  record exists, it creates nothing and reports `wildcard`. A hostname WITH records is still refused exactly as before,
+  so a route still never takes over another site. DNS-only wildcards and deeper names (`a.b.ever.works`) still get
+  `AAAA 100::`.
+- **`has-route`:** it also finds an existing `<host>/*` route for this Worker in the zone's Workers routes, because a
+  wildcard-served host has no marker record.
+- **Tests:** 5 new cases in `apps/web/scripts/cloudflare-route.test.ts`.
+- **Docs:** spec `.specify/features/cloudflare-deploy.md` (DNS record rules) and the workflow header comment.
+
+## 2026-12-06 — A2A agent card and endpoint, agent search
+
+- **Why:** an agent-readiness scan of an Ever Works directory found no A2A Agent Card at `/.well-known/agent-card.json`
+  or `/.well-known/agent.json`, no agent search at `/.well-known/search` and no `<meta name="agent:endpoint">`.
+- **`packages/agent-api`:** `a2a.ts` (`buildAgentCard`, `handleA2aRequest`: stateless A2A JSON-RPC agent, `SendMessage`
+  for 1.0 and `message/send` for 0.3, search / list / get as a Markdown + JSON message) and `agent-search.ts`
+  (`handleAgentSearchRequest`: Markdown search; `buildAgentSearchMeta`: the `agent:*` meta values). `DirectoryInfo`
+  endpoints gain `a2a`, `agent_card`, `search`; OpenAPI documents `/a2a` and `/.well-known/search`; sub-path exports
+  `./a2a` and `./agent-search` for the Worker. Unit tests `a2a.test.ts`, `agent-search.test.ts`.
+- **`apps/web`:** `/a2a` and `/.well-known/search` injected next to `/mcp` in ISR builds (`src/endpoints/`,
+  shared `loadAgentDataset()` in `src/lib/agent.ts`); the Cloudflare Worker answers them too (`run_worker_first`
+  in `deploy_cloudflare.yaml`); `/.well-known/[card].json.ts` emits the card only where `/a2a` is served;
+  `BaseLayout.astro` adds the `agent:*` meta tags and an Agent Card link; `llms.txt` lists both.
+- **Spec:** `.specify/features/agent-access.md` (A2A agent, Agent search). Same contract as Spec 069 of the full template.
+
+## 2026-11-30 — Vercel token kept off the command line
+
+- **`deploy_vercel.yaml`:** no step passes `VERCEL_TOKEN` as an argument any more, where any other process on a
+  shared self-hosted runner can read it (`/proc/<pid>/cmdline`, `ps`). The `vercel` commands (`link`, `env rm`,
+  `env add`, `pull`, `deploy`, `build`) drop `--token`: the CLI reads `VERCEL_TOKEN` from the job environment
+  (read on its own since vercel 50.42.0; the workflow installs `vercel@latest`). The four `curl` calls to the Vercel API
+  read their `Authorization` header from stdin (`-H @-`, fed by the `printf` builtin) instead of `-H "...$VERCEL_TOKEN"`.
+  An empty `VERCEL_TOKEN` now stops the run in "Install Vercel CLI", before any API call: without the variable the
+  CLI would fall back to a login stored on the runner.
+
+## 2026-11-30 — Kubernetes image-pull credential kept off the command line
+
+- **`deploy_k8s.yaml`:** the image-pull secret's password no longer reaches `kubectl` as an argument
+  (`--docker-password=...`), where any other process on a shared self-hosted runner can read it
+  (`/proc/<pid>/cmdline`, `ps`). `jq` reads the values from its environment and writes the `.dockerconfigjson`
+  `kubectl create secret docker-registry` built into a private directory under `RUNNER_TEMP` (`umask 077`, removed
+  when the step ends), and `kubectl create secret generic --type=kubernetes.io/dockerconfigjson --from-file=...`
+  reads it. The Secret holds the same JSON value (byte-identical for token-shaped values; Go's encoder escapes `<>&`,
+  jq does not) with the same apply mode and annotation cleanup. As before, an empty server, user name or password
+  fails the step (now with an error naming the variable, never a value), and so does a failing `kubectl create`
+  (`set -euo pipefail`).
+
+## 2026-11-30 — Kubernetes image-pull secret reads `REGISTRY_GHCR_READ_TOKEN`
+
+- **`deploy_k8s.yaml`:** the image-pull secret's password is `REGISTRY_PASSWORD`, else `REGISTRY_GHCR_READ_TOKEN`
+  (new), else the run's own `GITHUB_TOKEN`. The middle name was `GITHUB_READ_PACKAGES_TOKEN`, which GitHub never
+  stores (no secret name may start with `GITHUB_`), so without a classic PAT in `REGISTRY_PASSWORD` the pull secret
+  got the run's own token, which expires after the run. Ever Works pushes the member's read-packages token under the
+  new name. A fine-grained token there (`github_pat_...`, refused by GHCR) is skipped with a warning that names no
+  value. The pull secret is now applied server-side, so the credential is no longer copied into the object's
+  `last-applied-configuration` annotation; the workflow removes that annotation from a pull secret an earlier
+  deploy left it on (server-side apply by kubectl would keep it up to date).
+- **Docs:** `.deploy/k8s-platform/README.md` lists the four registry secrets, which Ever Works manages.
+
+## 2026-11-30 — Kubernetes deploy checks; no build attestations
+
+- **`deploy_k8s.yaml`:** before the image build it now stops when the `K8S_TOKEN` kubeconfig is not set, or when
+  `K8S_CLUSTER_SOURCE` names a platform-managed cluster (the platform deploys those itself; unset = a repository
+  set up by hand). The `K8S_KUBE_CONTEXT` the platform pushes is now applied (`kubectl config use-context`); before,
+  the kubeconfig's current-context was always used. If a context was cleared in the platform but the
+  `K8S_KUBE_CONTEXT` secret is still in the repository, that old context is now used: delete the secret. Same checks
+  as `ever-works/web-template`'s workflow. The kubeconfig file now lives under `RUNNER_TEMP` (emptied after each job).
+- **`k8s-build.yml`:** the image build sets `provenance: false` and `sbom: false`, as `deploy_k8s.yaml` already did.
+  On a public repository the provenance attestation is public and records the build arguments. Images built before
+  this change keep theirs.
+- **Docs:** `.deploy/k8s-platform/README.md` lists the cluster-access secrets.
+
+## 2026-11-29 — Deploy workflows accept the platform's `commit_sha` / `pr_number` inputs
+
+The Ever Works platform dispatches the deploy workflows with `environment` and, when it has them, `commit_sha`
+(a rollback or a given commit) and `pr_number` (a preview). `deploy_cloudflare.yaml`, `deploy_vercel.yaml`,
+`deploy_k8s.yaml` and `deploy_prod.yaml` declared only `environment`, and GitHub refuses a dispatch with an
+undeclared input (HTTP 422), so those deploys never started.
+
+- **Inputs:** all four declare `commit_sha` and `pr_number`; `deploy_prod.yaml` passes them on.
+  `commit_sha` must be a full commit id and is checked out instead of the branch head; `pr_number` is only logged.
+  `deploy_k8s.yaml` tags and labels the image with the commit it built. On Cloudflare, a commit older than the deploy
+  files the workflow reads (`scripts/cloudflare-route.ts`, `src/worker/mcp-worker.ts`) stops with a clear error.
+- **Production only on Cloudflare and Kubernetes:** a directory has one Worker, and the Kubernetes objects are named
+  after the repository alone, so a non-production deploy would replace the live site. Both now stop with an error
+  instead (before, a preview dispatch with `pr_number` failed on the undeclared input, and one without it replaced
+  the live site). Vercel keeps its preview environment.
+- **Vercel:** the environment name, which later steps put into `vercel` commands, must be a plain name.
+
+## 2026-11-22 — Cloudflare deploy: Workers route fallback past 100 custom domains per zone
+
+The `ever.works` zone reached Cloudflare's limit of 100 Workers Custom Domains, and the next directory deploy failed
+("You have exceeded the limit of 100 Workers custom domains on zone 'ever.works'", API error `100122`), because
+`deploy_cloudflare.yaml` could only attach a hostname as a custom domain.
+
+- **Workflow:** the deploy step now tries the custom domain first (unchanged). On that one error it attaches the
+  hostname as a Workers route `<host>/*` (1,000 per zone) and deploys again, with a `::warning::`. A hostname that
+  already runs as a route goes straight to the route. New repository variables: `CLOUDFLARE_ROUTE_MODE`
+  (`auto` default, `custom_domain`, `route`) and optional `CLOUDFLARE_ZONE_NAME`.
+- **DNS:** `apps/web/scripts/cloudflare-route.ts` finds the zone and creates a proxied `AAAA <host> 100::` record
+  with a marker comment (worker name included) when the hostname has none. It reuses only its own record for the
+  same Worker. Any other record (another site, another Worker's route or custom domain) stops the deploy, so a route
+  never takes over traffic. `CLOUDFLARE_ROUTE_ADOPT_EXISTING=true` reuses a proxied placeholder on purpose.
+- **Tests:** `apps/web` gets a `test` script (`vitest run scripts`, so `pnpm test` runs it): 23 cases, including the
+  real wrangler 4 error text. `apps/web/tsconfig.json` now includes `scripts/**/*.ts`, so `typecheck` covers them.
+- **Docs:** spec `.specify/features/cloudflare-deploy.md`, the deployment guide's new Cloudflare Workers section, and
+  `docs/questions.md` Q31.
+
+## 2026-11-21 — E2E suite green again (sample seeds) + CI browser-install hang fixed
+
+The E2E suite failed 108 of its tests on `develop` (and identically after the directory-experience work below),
+and in-cluster CI could not run the Playwright CT, coverage or E2E jobs at all.
+
+- **CI hang, root cause:** not the network. `playwright install` downloaded Chrome for Testing in seconds, then
+  Playwright 1.59.1's bundled unzip (`extract-zip` + `yauzl` in a child process) stalled mid-archive on Node 26,
+  with its event loop idle, until the runner was killed ~4 h later. Reproduced locally with the same zip: Node 24.14
+  extracts it in about 5 s, Node 26.10 stalls on the same entry as CI (`libwidevinecdm.so`, 18.09 of 18.25 MB
+  written). Fixed from Playwright 1.60.0 (1.60.0 to 1.65.1 all extract it in 7–8 s on Node 26).
+- **Upgrade:** `apps/web-e2e` `@playwright/test` `^1.65.1` (latest). `packages/ui` `@playwright/test` and
+  `@playwright/experimental-ct-react` exactly `1.61.1`: CT releases stop at 1.62.1, and 1.62.1 depends on Vite 8,
+  which flips the workspace's `@tailwindcss/vite` and Vitest peers to Vite 8 and breaks every Astro 6 build.
+  `monocart-reporter` (the CT coverage reporter) imports `TestInfo` from `@playwright/test` without declaring it,
+  so its types picked up the hoisted 1.65.1 copy (TS2345 in `packages/ui` typecheck); root `pnpm.packageExtensions`
+  now declares that peer, and pnpm links it to the consumer's 1.61.1. The lockfile change is Playwright-only.
+- **CI (`ci.yml`):** the E2E step gates the job again (no `continue-on-error`); the three browser-install steps get
+  `timeout-minutes: 15`, so a stuck install fails in minutes. Browser caching would not have helped: the first
+  install is the one that hangs, and the in-cluster runner's act cache lives in a per-pod `emptyDir`.
+- **Sample seeds:** `apps/sample-jobs` and `apps/sample-real-estate` had no `.content/` at all (only
+  `.works/works.yml` is read since the works-config-path migration, and they had none), so they rendered the default
+  site. Both now track a full seed: real estate straight from the YAML in `.specify/features/sample-real-estate.md`,
+  jobs from `.specify/features/sample-jobs.md` (8 jobs, careers-page links, no salary figures). `sample-basic` grows
+  from 1 to the spec's 12 libraries plus the collections, comparisons and about page its tests render. The
+  `.gitignore` now tracks the whole `.content/` of the four seeded samples; sample-git still clones its data.
+- **Static pages:** the five samples' `pages/[slug].astro` breadcrumb `<nav>` gets `data-component="breadcrumb-nav"`,
+  `aria-label="Breadcrumb"` and `aria-current="page"`, matching `BreadcrumbNav` (the breadcrumbs plugin has no
+  `/pages/*` trails, so the component would render nothing there).
+- **Test:** `git-static-pages.spec.ts` matches `/^About /`; the about-page title comes from the remote data repo,
+  which renamed the site from "Time Tracking Directory" to "Awesome Time Tracking".
+- **Result:** the five CI projects (`chromium`, `events-chromium`, `jobs-chromium`, `re-chromium`, `git-chromium`)
+  go from 108 failures to 331 passed, 0 failed (26 mobile-only tests skip on desktop projects). `apps/web` unchanged.
+
+## 2026-11-21 — Directory experience v2 + Agent Access (search, filters, layouts, submit, SEO, MCP)
+
+Owner request: the minimal template is now the default for Ever Works directories (static on Cloudflare); make it
+feel as complete as the full Next.js template without making it heavy, and make every directory discoverable and
+queryable by AI agents. Specs: `.specify/features/directory-experience.md`, `.specify/features/agent-access.md`.
+
+- **Settings from works.yml are honoured** (`resolveSiteSettings()` in `@ever-works/core`): `settings.header.*`
+  (submit / layout / theme toggles, `layout_default` home1→Classic, home2→Modern Grid, `pagination_default`,
+  `theme_default`), `settings.homepage.*` (hero, search, `default_view`, `default_sort`), `settings.footer.*`,
+  section toggles, `custom_menu.{header,footer}` (+ legacy `custom_header`/`custom_footer`), `submit`, `social`.
+  Before, the platform wrote these keys and the template ignored them. 18 unit tests.
+- **Header**: logo (light/dark images or a monogram mark), active nav, quick search (`/`, `Ctrl/⌘+K`, native
+  `<dialog>`), display settings (Classic / Modern Grid layout, card view, content width, standard / infinite
+  pagination — persisted per visitor, applied before first paint), theme toggle, "Submit" button, `<details>`
+  mobile menu.
+- **Listing** (`DirectoryBrowser`): server-rendered first page with static pagination (crawlable, works without
+  JS) + vanilla-TS enhancement: search, multi-select category and tag filters, 5 sorts, 3 views, infinite scroll,
+  shareable URL state (`?q=&category=&tag=&sort=&page=`). Filters run over a lazily fetched compact index
+  (`/data/search-index.json`, ~85 bytes/item gzip). Category and tag pages use the same browser, scoped.
+- **Item page**: logo fallback chain (icon → brand logo → favicon → monogram), visit + share, info panel,
+  screenshot gallery (broken images remove themselves), Markdown with a single `<h1>` (`prepareItemMarkdown`),
+  "Alternatives to …" (`@ever-works/plugin-related-items`, now matching names and ids), previous/next in the
+  category, "Suggest an edit" (GitHub), sticky mobile CTA.
+- **Submit page** (`/submit`): static form → pre-filled GitHub pull request (new `data/<slug>/<slug>.yml`), issue,
+  or email; `submit.url` sends visitors to an external form. Public/private data repos are detected at build time.
+- **Footer**: brand column, social links, Browse / Explore / For developers & AI columns, theme selector,
+  version, attribution; `/legal` renders `markdown/footer.md`; `markdown/header.md` feeds the site description.
+- **SEO**: absolute canonical everywhere (SITE_URL now fills `app_url`, fixing relative URLs in llms.txt, feeds,
+  Markdown twins and robots `Sitemap:`), descriptive titles and descriptions, `og:site_name` / image alt /
+  modified time, `WebSite` + `SearchAction`, `Organization`, `CollectionPage`/`ItemList`, item `WebPage` +
+  `SoftwareApplication` (configurable `seo.item_type`), absolute breadcrumbs, sitemap `lastmod`, alias and empty
+  taxonomy URLs out of the sitemap, generated SVG favicon, `theme-color`.
+- **Agent access** (new `@ever-works/agent-api`): read API `/data/{directory,items,categories,tags}.json`,
+  `/data/items/{slug}.json`, `/data/openapi.json`; `/.well-known/mcp.json`, `/.well-known/api-catalog`
+  (RFC 9727); richer `llms.txt`; MCP server at `/mcp` (Streamable HTTP, 6 read-only tools) — a 5 KB Cloudflare
+  Worker that runs only for `/mcp` (`run_worker_first`), or an on-demand Astro route in ISR mode. 33 unit tests.
+- **Size**: no Preact on the default site any more; a listing page loads ~7 KB gzip of JS, an item page less.
+- **Design pass** (unslop, polish mode): heading weights ≤ 600, sentence-case labels, 4px-grid spacing, 1.5 icon
+  stroke, quiet flat CTA surface, mono tabular figures for counts and dates.
+
+## 2026-11-21 — Cloudflare Workers deploy, rendered item markdown, default directory layout
+
+- **Cloudflare deploy** (`.github/workflows/deploy_cloudflare.yaml`, plus a `Cloudflare` job in `deploy_prod.yaml`):
+  builds the site as pure static output (`ENABLE_ISR=false`) and publishes it to Cloudflare Workers Static Assets,
+  one assets-only Worker per directory attached to its hostname as a Workers Custom Domain. Runs on a GitHub-hosted
+  runner by default (`CLOUDFLARE_DEPLOY_RUNNER` overrides). Used by the platform's new `cloudflare` deploy provider.
+  Proven live on `crm.ever.works` (121 pages, 386 files, 6 MB, build 30 s).
+- **Item markdown is rendered** (`packages/core/src/markdown.ts`, `renderMarkdown`): platform data repos store the
+  item body as Markdown, but `ItemDetail` injected it as HTML, so pages showed raw `## Overview …`. It is now
+  rendered with `marked`; raw HTML is escaped and only http(s)/mailto/relative URLs survive. Unit tests added.
+- **Item breadcrumb shows the category**: `item/[slug].astro` resolves the category by id OR name
+  (`resolveCategory`), because platform data stores the category name.
+- **Default layout** (`apps/web/src/styles/global.css`, `@layer components`): the main column now lines up with the
+  header/footer (max-w-7xl, responsive padding), with section spacing, category chips, clamped card descriptions,
+  breadcrumbs, pagination and typography for item markdown. `theme.css` (unlayered) still overrides all of it.
+
+## 2026-11-05 — Graphify code-navigation note for agents
+
+Added "Code navigation: Graphify" to `AGENTS.md`: when a local Graphify graph (`graphify-out/graph.json`) exists, agents use `graphify query|path|explain` before reading raw files and run `graphify update .` after code changes. `graphify-out/` is per-machine build output and is now in `.gitignore`. Docs only, no code change (#54).
+
 ## 2026-05-19 — Pin Vercel framework to "astro" via apps/web/vercel.json + workflow verification
 
 Live deploy failed on a custom-template Work with:
@@ -11745,3 +12055,7 @@ Replaced 14 hand-built headless Astro components with fulldev/ui primitives per 
 3. Create additional sample templates (sample-jobs, sample-events)
 4. Run E2E tests against built site
 5. Consider adding more sample data items for richer testing
+
+## 2026-12-15 — Hosted directory releases
+
+Directory chat and agent access (#103) add release-bound public citations, safe local previews, anonymous chat and optional hosted agent discovery. Existing local directories require no configuration change.

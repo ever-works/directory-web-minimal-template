@@ -25,10 +25,15 @@ A professional customization must be coherent across the full directory surface:
 - Tag index/detail: `src/pages/tags.astro`, `src/pages/tag/[slug].astro`
 - Collection index/detail: `src/pages/collections.astro`, `src/pages/collection/[slug].astro`
 - Comparison index/detail: `src/pages/comparisons.astro`, `src/pages/comparison/[slug].astro`
+- Alternatives index/detail (built only when the data declares relations): `src/pages/alternatives/[...index].astro`, `src/pages/alternatives/[slug].astro`; the relations panel of item pages is `ItemRelations` from `@ever-works/ui`
 - Static content pages: `src/pages/pages/[slug].astro`
 - Not found: `src/pages/404.astro`
+- Submit: `src/pages/submit.astro`; legal: `src/pages/legal.astro`
+- Chrome shared by every route: `DirectoryHeader` (search dialog, display settings, theme toggle), `DirectoryFooter`, `DirectoryBrowser` (listings) from `@ever-works/ui`
 
-Feed, sitemap, robots, and LLM text routes are data outputs and do not need visual styling.
+Feed, sitemap, robots, LLM text, `/data/*.json`, `/.well-known/*` and `/mcp` are data outputs and do not need visual styling.
+
+Visitor preferences are attributes on `<html>`: `data-layout="classic|grid"`, `data-view="grid|list|compact"`, `data-width="fixed|full"`, `data-pagination="standard|infinite"`, plus the `.dark` class. Style per layout with selectors like `html[data-layout="grid"] [data-component="directory-browser"]`.
 
 ## Quality Bar
 

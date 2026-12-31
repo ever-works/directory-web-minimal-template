@@ -40,6 +40,13 @@ describe('@ever-works/core barrel exports', () => {
         expect(core.loadPage).toBeTypeOf('function');
     });
 
+    // Item relations
+    it('exports the item relation parsers', () => {
+        expect(core.normalizeRelationType).toBeTypeOf('function');
+        expect(core.parseItemRelation).toBeTypeOf('function');
+        expect(core.parseItemRelations).toBeTypeOf('function');
+    });
+
     // Content reader
     it('exports loadContent', () => {
         expect(core.loadContent).toBeTypeOf('function');
@@ -51,9 +58,21 @@ describe('@ever-works/core barrel exports', () => {
     });
 
     // Logger
+    it('exports renderMarkdown and isSafeMarkdownUrl', () => {
+        expect(typeof core.renderMarkdown).toBe('function');
+        expect(typeof core.isSafeMarkdownUrl).toBe('function');
+    });
+
     it('exports coreLogger and createCoreLogger', () => {
         expect(core.coreLogger).toBeDefined();
         expect(core.createCoreLogger).toBeTypeOf('function');
+    });
+
+    it('exports the site-settings resolver and markdown blocks helpers', () => {
+        expect(core.resolveSiteSettings).toBeTypeOf('function');
+        expect(core.loadMarkdownBlocks).toBeTypeOf('function');
+        expect(core.firstMarkdownParagraph).toBeTypeOf('function');
+        expect(core.MARKDOWN_BLOCK_PATHS.header).toBe('markdown/header.md');
     });
 
     it('does not export unexpected runtime values', () => {
@@ -62,6 +81,11 @@ describe('@ever-works/core barrel exports', () => {
             'loadItems', 'loadItem', 'loadComparisons', 'loadComparison',
             'loadPages', 'loadPage', 'loadContent', 'ContentCache',
             'coreLogger', 'createCoreLogger',
+            'renderMarkdown', 'isSafeMarkdownUrl', 'prepareItemMarkdown',
+            'resolveSiteSettings', 'resolveLayout', 'resolvePagination', 'resolveTheme',
+            'resolveView', 'resolveSort', 'resolveNavLink',
+            'loadMarkdownBlocks', 'firstMarkdownParagraph', 'MARKDOWN_BLOCK_PATHS',
+            'normalizeRelationType', 'parseItemRelation', 'parseItemRelations',
         ];
         const actualExports = Object.keys(core);
         for (const key of actualExports) {

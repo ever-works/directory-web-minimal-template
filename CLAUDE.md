@@ -8,6 +8,8 @@ This is a **minimal, static-rendered Astro template** for AI-generated directory
 
 ## Architecture
 
+The optional directory chat plugin validates public settings and canvas replies. See [the configuration guide](docs/guides/directory-chat.md) and [the feature spec](.specify/features/directory-chat.md). The sticky header and its search commands remain usable when chat is off.
+
 - **Framework**: Astro 6 with Vite, static rendering (`output: 'static'`), optional ISR via `@astrojs/vercel`
 - **Language**: TypeScript everywhere — no JS, no Python
 - **Monorepo**: pnpm workspaces + Turborepo
@@ -32,8 +34,9 @@ This is a **minimal, static-rendered Astro template** for AI-generated directory
 │   ├── core/             — Data layer, content reader, types, schemas
 │   ├── ui/               — Headless UI components (unstyled building blocks)
 │   ├── plugins/          — Plugin system (runner, types, define-plugins)
-│   ├── plugin-*/         — Built-in plugins (search, filters, pagination, seo, sitemap, sort, breadcrumbs, rss, analytics, related-items)
+│   ├── plugin-*/         — Built-in plugins (search, filters, pagination, seo, sitemap, sort, breadcrumbs, rss, analytics, related-items, item-relations)
 │   ├── astro-integration/— Astro integration for plugin build lifecycle hooks
+│   ├── agent-api/        — AI-agent access: /data/*.json builders, search ranking, MCP handler, OpenAPI
 │   ├── adapters/         — Data source adapters (git, filesystem, etc.)
 │   ├── sync/             — Content sync orchestration (webhooks, polling, ISR)
 │   ├── tsconfig/         — Shared TypeScript configurations
@@ -91,6 +94,7 @@ The template connects to the same git-backed data repositories as the full Next.
 - `CONTENT_PATH` — Local path to content directory, overrides `DATA_REPOSITORY` for dev (optional)
 - `SITE_URL` — Deployed site URL for sitemap and canonical links (default: `https://example.com`)
 - `ENABLE_ISR` — Set to `false` for pure static output (default: `true`)
+- `BUILD_CONCURRENCY` — Pages `astro build` renders at once (default: the CPU count, at most 4; `1` = one at a time)
 - `CONTENT_CACHE_TTL_MS` — Cache TTL in ms (default: `300000` = 5 min)
 - `WEBHOOK_SECRET` — HMAC secret for GitHub webhooks
 - `SYNC_POLL_INTERVAL_MS` — Polling interval in ms (default: `0` = disabled)

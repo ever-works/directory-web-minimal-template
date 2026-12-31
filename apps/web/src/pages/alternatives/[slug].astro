@@ -1,0 +1,131 @@
+---
+/**
+ * Alternatives Page: every item declared as an alternative to one product (item relations v1,
+ * `.specify/features/item-relations.md`): the items that declare `alternative_to` / `open_source_alternative_to`
+ * toward it and, when the product is an item, the items it declares itself. Featured first, then by name; items that
+ * declared `open_source_alternative_to` carry a quiet "Open source" note on their card.
+ *
+ * Built only for products with at least one alternative, so any other `/alternatives/<slug>` is a 404.
+ * JSON-LD: CollectionPage + ItemList, BreadcrumbList.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getContent } from '../../lib/content';
+import { getSite } from '../../lib/site';
+import { exampleNames } from '../../lib/listing';
+import { itemsBySlug, relationIndexOf } from '../../lib/relations';
+import { breadcrumbJsonLd, collectionPageJsonLd } from '../../lib/structured-data';
+import { ALTERNATIVES_INDEX_PATH, alternativesPath, itemPath } from '@ever-works/plugin-item-relations';
+import type { AlternativeEntry, AlternativesTarget } from '@ever-works/plugin-item-relations';
+import type { ItemData } from '@ever-works/core';
+import type { DirectoryCardData } from '@ever-works/ui/lib/directory-format';
+import { hostOf } from '@ever-works/ui/lib/directory-format';
+import Breadcrumbs from '@ever-works/ui/astro/Breadcrumbs.astro';
+import DirectoryCard from '@ever-works/ui/astro/DirectoryCard.astro';
+import Icon from '@ever-works/ui/astro/Icon.astro';
+import ItemLogo from '@ever-works/ui/astro/ItemLogo.astro';
+
+export async function getStaticPaths() {
+    const content = await getContent();
+    return relationIndexOf(content).alternativesTargets.map((target) => ({
+        params: { slug: target.slug },
+        props: { target }
+    }));
+}
+
+interface Props {
+    target: AlternativesTarget;
+}
+
+const { target } = Astro.props;
+const site = await getSite();
+const { content } = site;
+const { config } = content;
+const items = itemsBySlug(content);
+
+/** Card of one alternative, with the open-source note when it declared itself one. */
+function alternativeCard(entry: AlternativeEntry): DirectoryCardData | null {
+    const item = items.get(entry.slug);
+    if (!item) {
+        return null;
+    }
+    const card = site.card(item);
+    if (!entry.openSource) {
+        return card;
+    }
+    return { ...card, note: 'Open source' };
+}
+
+const cards = target.alternatives
+    .map(alternativeCard)
+    .filter((card): card is DirectoryCardData => card !== null);
+const count = cards.length;
+/** The target as an item of the directory, when it is one. */
+function targetItemOf(): ItemData | undefined {
+    if (target.item === null) {
+        return undefined;
+    }
+    return items.get(target.item);
+}
+
+function alternativesNoun(total: number): string {
+    if (total === 1) {
+        return 'alternative';
+    }
+    return 'alternatives';
+}
+
+const targetItem = targetItemOf();
+let targetCard: DirectoryCardData | null = null;
+let targetWebsite = target.url;
+if (targetItem) {
+    targetCard = site.card(targetItem);
+    targetWebsite = targetCard.website ?? null;
+}
+const targetHost = hostOf(targetWebsite);
+const hasTargetLinks = targetItem !== undefined || targetHost !== null;
+const path = alternativesPath(target.slug);
+const title = `${target.name} alternatives`;
+const countText = `${count} ${alternativesNoun(count)} to ${target.name} on ${config.company_name}`;
+const description = `${countText}: ${exampleNames(cards)}.`;
+---
+
+<BaseLayout
+    title={title}
+    description={description}
+    canonicalUrl={path}
+    jsonLd={[
+        collectionPageJsonLd(site, { name: title, description, path }, cards),
+        breadcrumbJsonLd(site, [
+            { name: 'Home', path: '/' },
+            { name: 'Alternatives', path: ALTERNATIVES_INDEX_PATH },
+            { name: target.name, path }
+        ])
+    ]}
+>
+    <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Alternatives', href: ALTERNATIVES_INDEX_PATH }, { label: target.name }]} />
+
+    <section data-component="alternatives-page" data-target={target.slug}>
+        <header class="dw-item-head" style="margin:0.5rem 0 2rem;align-items:center">
+            {targetItem && <ItemLogo name={targetItem.name} logo={targetCard?.logo} website={targetCard?.website} size="lg" eager />}
+            <div class="min-w-0">
+                <h1 data-part="heading" style="margin:0">{title}</h1>
+                <p data-part="count" style="margin-top:0.5rem;color:var(--muted-foreground)">{countText}</p>
+                {targetItem?.description && <p data-part="target-description" class="dw-item-lead" style="margin-top:0.5rem">{targetItem.description}</p>}
+                {hasTargetLinks && (
+                    <p data-part="target-links" style="display:flex;flex-wrap:wrap;gap:1rem;margin-top:0.75rem;font-size:0.875rem">
+                        {targetItem && <a href={itemPath(targetItem.slug)} data-part="target-link" style="text-decoration:underline">About {targetItem.name}</a>}
+                        {targetHost && targetWebsite && (
+                            <a href={targetWebsite} target="_blank" rel="nofollow noopener noreferrer" data-part="target-website" style="display:inline-flex;gap:0.25rem;align-items:center;text-decoration:underline">
+                                {targetHost} <Icon name="external" class="dw-icon-sm" />
+                            </a>
+                        )}
+                    </p>
+                )}
+            </div>
+        </header>
+
+        <div class="dw-results" data-part="alternatives">
+            {cards.map((card) => <DirectoryCard item={card} />)}
+        </div>
+    </section>
+</BaseLayout>
