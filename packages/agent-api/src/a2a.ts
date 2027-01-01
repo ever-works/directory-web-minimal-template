@@ -70,6 +70,8 @@ const A2A_CORS_HEADERS: Readonly<Record<string, string>> = {
     'Access-Control-Max-Age': '86400'
 };
 
+const A2A_HEADERS = { ...A2A_CORS_HEADERS, 'Cache-Control': 'no-store' };
+
 /** Characters of an item's Markdown write-up quoted in a get_item text reply (the data part has it all). */
 const MAX_ITEM_MARKDOWN = 6000;
 
@@ -118,6 +120,7 @@ const OUTPUT_MODES = ['text/markdown', 'application/json'];
  */
 export function buildAgentCard(directory: DirectoryInfo): A2aAgentCard | null {
     const url = directory.endpoints.a2a;
+    const hosted = Boolean(directory.work_si_release);
     if (!url) return null;
     const items = directory.items_name.toLowerCase();
     const item = directory.item_name.toLowerCase();
@@ -145,8 +148,9 @@ export function buildAgentCard(directory: DirectoryInfo): A2aAgentCard | null {
             {
                 id: 'search_items',
                 name: `Search ${items}`,
-                description:
-                    `Full-text search of ${items} by name, description, category and tag, best match first. ` +
+                description: hosted
+                    ? 'Search published titles and descriptions by keyword.'
+                    : `Full-text search of ${items} by name, description, category and tag, best match first. ` +
                     `Send the query as a text part, or a data part {"query", "category", "tag", "limit"}.`,
                 tags: ['search', 'directory', items],
                 examples: [`Find open source ${items}`, `Which ${items} are free?`],
@@ -156,19 +160,23 @@ export function buildAgentCard(directory: DirectoryInfo): A2aAgentCard | null {
             {
                 id: 'list_items',
                 name: `List ${items}`,
-                description:
-                    `Browse ${items} of one category or tag, or the featured ones. ` +
+                description: hosted
+                    ? 'List published items with an optional offset and limit.'
+                    : `Browse ${items} of one category or tag, or the featured ones. ` +
                     `Send a data part {"category" or "tag" or "featured": true, "offset", "limit"}.`,
-                tags: ['browse', 'category', 'tag'],
-                examples: ['{"category": "<category id or name>", "limit": 25}'],
+                tags: hosted ? ['browse', items] : ['browse', 'category', 'tag'],
+                examples: hosted
+                    ? ['{"skill": "list_items", "limit": 25}']
+                    : ['{"category": "<category id or name>", "limit": 25}'],
                 inputModes: ['application/json'],
                 outputModes: [...OUTPUT_MODES]
             },
             {
                 id: 'get_item',
                 name: `Get ${item} details`,
-                description:
-                    `Full details of one ${item}: description, website, categories, tags, Markdown write-up and ` +
+                description: hosted
+                    ? 'Read the published title, description and page link for one slug.'
+                    : `Full details of one ${item}: description, website, categories, tags, Markdown write-up and ` +
                     `related ${items}. Send a data part {"slug": "<slug from a search result>"}.`,
                 tags: ['details', item],
                 examples: ['{"slug": "<slug>"}'],
@@ -190,8 +198,7 @@ function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, 
         status,
         headers: {
             'Content-Type': 'application/json',
-            'Cache-Control': 'no-store',
-            ...A2A_CORS_HEADERS,
+            ...A2A_HEADERS,
             ...extraHeaders
         }
     });
@@ -299,6 +306,7 @@ export interface A2aReply {
 
 function itemMarkdown(directory: DirectoryInfo, item: ItemDetail): string {
     const lines = [itemMarkdownSection(directory, item, 1).replace(/^## 1\. /, '# '), ''];
+    if (directory.work_si_release) return lines.join('\n');
     if (item.related.length > 0) lines.push(`Related: ${item.related.join(', ')}`, '');
     if (item.markdown) {
         const body = item.markdown.trim();
@@ -314,6 +322,14 @@ function itemMarkdown(directory: DirectoryInfo, item: ItemDetail): string {
 
 function helpReply(directory: DirectoryInfo): A2aReply {
     const items = directory.items_name.toLowerCase();
+    if (directory.work_si_release) {
+        const { name, url, counts } = directory;
+        return {
+            skill: null,
+            markdown: `# ${name}\n\nSend keywords to search ${counts.items} ${items} or a slug to read an item.\n`,
+            data: { directory: { name, url, counts } }
+        };
+    }
     return {
         skill: null,
         markdown:
@@ -325,8 +341,21 @@ function helpReply(directory: DirectoryInfo): A2aReply {
     };
 }
 
-/** Run the skill a message asks for. */
+// Apply the publication identity before either protocol version selects the requested output parts.
 export async function answerMessage(incoming: IncomingMessage, dataset: AgentDataset): Promise<A2aReply> {
+    const release = dataset.directory.work_si_release;
+    const reply = await runSkill(incoming, dataset);
+    if (!release) return reply;
+    // Agent search already renders this line, including on an empty result.
+    const markdown =
+        reply.skill === 'search_items'
+            ? reply.markdown
+            : `${reply.markdown.trimEnd()}\n\nwork_si_release: ${release}\n`;
+    return { ...reply, markdown, data: { ...reply.data, work_si_release: release } };
+}
+
+/** Run the skill a message asks for. */
+async function runSkill(incoming: IncomingMessage, dataset: AgentDataset): Promise<A2aReply> {
     const directory = dataset.directory;
     const data = incoming.data ?? {};
     const explicit = stringField(data, 'skill');
@@ -476,7 +505,7 @@ export interface A2aHandlerOptions {
 /** Answer one A2A JSON-RPC request (`/a2a`). */
 export async function handleA2aRequest(request: Request, options: A2aHandlerOptions): Promise<Response> {
     if (request.method === 'OPTIONS') {
-        return new Response(null, { status: 204, headers: { ...A2A_CORS_HEADERS } });
+        return new Response(null, { status: 204, headers: A2A_HEADERS });
     }
     if (request.method !== 'POST') {
         return jsonResponse(
@@ -530,7 +559,7 @@ export async function handleA2aRequest(request: Request, options: A2aHandlerOpti
         return rpcError(id, A2A_ERRORS.INVALID_REQUEST, 'Invalid request: missing method', 400);
     }
     // A notification gets no JSON-RPC response.
-    if (!isRequest) return new Response(null, { status: 202, headers: { ...A2A_CORS_HEADERS } });
+    if (!isRequest) return new Response(null, { status: 202, headers: A2A_HEADERS });
 
     const namedVersion = namedA2aVersion(request);
     const version = parseA2aVersion(namedVersion);
@@ -602,8 +631,9 @@ export async function handleA2aRequest(request: Request, options: A2aHandlerOpti
         return method === SEND_V1
             ? rpcResult(id, { message: messageV1(reply, incoming.contextId, includeData) })
             : rpcResult(id, messageV03(reply, incoming.contextId, includeData));
-    } catch (error) {
-        console.error('[a2a] request failed:', error);
+    } catch {
+        // Log a fixed signal only. Loader errors can include internal URLs and file paths.
+        console.error('[a2a] Directory data unavailable');
         return rpcError(id, A2A_ERRORS.INTERNAL_ERROR, 'Internal error while reading the directory data');
     }
 }

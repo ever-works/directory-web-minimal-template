@@ -50,6 +50,14 @@ describe('vercel.json headers', () => {
         });
     });
 
+    it.each(['agent-card', 'agent'])('never overrides the %s release check with a shared cache', (alias) => {
+        const path = '/.well-known/' + alias + '.json';
+        expect(fromHeadersFile.find((rule) => rule.source === path)?.headers).toContainEqual({
+            key: 'Cache-Control',
+            value: 'no-store'
+        });
+    });
+
     it('mirrors public/_headers rule for rule, so Vercel deploys send the same CORS and cache headers', () => {
         expect(vercel.headers).toEqual(fromHeadersFile);
     });

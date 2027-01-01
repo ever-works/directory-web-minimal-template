@@ -23,10 +23,10 @@
   Access-Control-Allow-Origin: *
 /.well-known/agent-card.json
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=300, s-maxage=900
+  Cache-Control: no-store
 /.well-known/agent.json
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=300, s-maxage=900
+  Cache-Control: no-store
 /.well-known/api-catalog
   Access-Control-Allow-Origin: *
   Content-Type: application/linkset+json; charset=utf-8

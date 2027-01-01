@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { askHosted, readManifest, readHostedReply, releaseSettings } from './release';
+import { askHosted, fetchManifest, readManifest, readHostedReply, releaseSettings } from './release';
 import { releaseDataset, hostedSummary, releaseText } from './discovery';
 
 const service = 'https://service.example';
@@ -11,7 +11,7 @@ const record = {
     title: 'Calendar',
     description: 'Plan a week.',
     path: '/item/calendar',
-    digest: 'c'.repeat(64)
+    digest: 'e22b4d72eba5ab18be8c580a8f6b72cc54c7633b5cf592816c4769bdb5db77fd'
 };
 const manifest = { origin, work_si_release: '07fa2e34-a3a1-4f89-875e-4e8f22984309', sources: [record] };
 const other = { ...manifest, work_si_release: 'b6f3a5a9-4269-40d3-bc42-715b2cfd115f' };
@@ -19,6 +19,70 @@ const claim = { source: record.slug, path: record.path, digest: record.digest };
 const reply = { answer: 'Try Calendar.', work_si_release: manifest.work_si_release, claims: [claim], cursor: 'next' };
 
 describe('public release boundaries', () => {
+    it('refuses the whole release when a later row has a mismatched public digest', async () => {
+        const original = globalThis.fetch;
+        const second = {
+            slug: 'next',
+            title: 'Calendar',
+            description: 'Plan 🌍 now.',
+            path: '/item/next',
+            digest: 'de6a435f87fa81082748cb8b20d37d43e440ba380a8bc426632740d9dae20325'
+        };
+        try {
+            const serve = (row: typeof second) => {
+                globalThis.fetch = async () => Response.json({ ...manifest, sources: [record, row] });
+            };
+            serve(second);
+            assert.deepEqual((await fetchManifest(pins)).sources, [record, second]);
+            for (const change of [{ title: 'Old' }, { description: 'Old' }, { slug: 'old', path: '/item/old' }]) {
+                serve({ ...second, ...change });
+                await assert.rejects(fetchManifest(pins), /digest/);
+            }
+        } finally {
+            globalThis.fetch = original;
+        }
+    });
+
+    it('keeps bounded public description spans across JSON round trips and accepts older claims', () => {
+        const source = { ...record, description: 'Plan 🌍 now.' };
+        const published = { ...manifest, sources: [source] };
+        const span = { field: 'description', start: 5, end: 7 };
+        const quoted = { ...reply, claims: [{ ...claim, span: { ...span, metadata: 'ignored' } }] };
+        const result = readHostedReply(quoted, published);
+        assert.deepEqual(result.claims, [{ ...claim, span }]);
+        assert.deepEqual(readHostedReply(JSON.parse(JSON.stringify(result)), published).claims, result.claims);
+        assert.deepEqual(readHostedReply(reply, published).claims, [claim]);
+        const entire = { field: 'description', start: 0, end: source.description.length };
+        const whole = { ...reply, claims: [{ ...claim, span: entire }] };
+        assert.deepEqual(readHostedReply(whole, published).claims, whole.claims);
+    });
+
+    it('rejects invalid offsets on any cited row, including a split UTF-16 pair', () => {
+        const row = { ...record, slug: 'next', path: '/item/next', description: '🌍x', digest: 'e'.repeat(64) };
+        const published = { ...manifest, sources: [record, row] };
+        const cited = { source: row.slug, path: row.path, digest: row.digest };
+        const valid = { field: 'description', start: 0, end: 2 };
+        for (const span of [
+            null,
+            [],
+            {},
+            { ...valid, field: 'title' },
+            { ...valid, start: -1 },
+            { ...valid, start: 1 },
+            { ...valid, end: 1 },
+            { ...valid, start: 2 },
+            { ...valid, start: 3 },
+            { ...valid, end: 4 },
+            { ...valid, end: 2.5 },
+            { ...valid, start: '0' }
+        ]) {
+            const invalid = { ...reply, claims: [claim, { ...cited, span }] };
+            assert.throws(() => readHostedReply(invalid, published), /span/);
+        }
+        const selected = [{ ...cited, span: valid }, claim];
+        assert.deepEqual(readHostedReply({ ...reply, claims: selected }, published).claims, selected);
+    });
+
     it('requires independently pinned origins and rejects duplicates and unsafe paths', () => {
         assert.equal(releaseSettings(), undefined);
         assert.deepEqual(releaseSettings(service, origin), pins);
@@ -60,11 +124,22 @@ describe('public release boundaries', () => {
             readHostedReply({ ...reply, canvas: { type: 'page', path: '/item/foreign' } }, manifest).canvas,
             undefined
         );
-        assert.equal(readHostedReply({ ...reply, claims: [], canvas }, manifest).canvas, undefined);
+        assert.throws(() => readHostedReply({ ...reply, claims: [], canvas }, manifest));
         assert.throws(() => readHostedReply(answer, other));
         for (const bad of [{ source: 'other' }, { digest: '0'.repeat(64) }, { path: '//outside.example' }]) {
             assert.throws(() => readHostedReply({ ...reply, claims: [{ ...claim, ...bad }] }, manifest));
         }
+    });
+
+    it('permits only the standard no-evidence answer without citations and discards its preview', () => {
+        const answer = 'The published directory does not have enough evidence to answer this question.';
+        const empty = { ...reply, answer, claims: [], canvas: { type: 'page', path: record.path } };
+        const result = readHostedReply(empty, manifest);
+        assert.equal(result.answer, answer);
+        assert.deepEqual(result.sources, []);
+        assert.equal(result.canvas, undefined);
+        assert.throws(() => readHostedReply({ ...empty, answer: answer + ' Try Calendar.' }, manifest));
+        assert.throws(() => readHostedReply(empty, other));
     });
 
     it('does not resume stale cursors or accept responses that raced a replacement', async () => {
