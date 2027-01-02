@@ -6,6 +6,8 @@
  * default dark theme, giving a sleek, modern appearance.
  */
 @import "tailwindcss";
+/* Scan the shared UI package so utilities used by its components (e.g. ThemeToggle's dark:block / dark:hidden) are generated. */
+@source "../../../../packages/ui/src";
 
 @custom-variant dark (&:is(.dark *));
 
