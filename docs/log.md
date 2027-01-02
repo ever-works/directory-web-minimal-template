@@ -3,6 +3,10 @@ title: "Change Log"
 sidebar_label: "Change Log"
 ---
 
+## 2027-01-02: Credits for the files from Docusaurus
+
+`CREDITS.md` is new. It lists the files of `apps/docs` that come from Docusaurus and holds their MIT notice, and the headers of those files point to it. The copyright line of the docs footer no longer reserves all rights.
+
 ## 2026-12-21 — Hosted citations
 
 [Directory chat](guides/directory-chat.md#optional-hosted-discovery) checks optional citation offsets against each public description before displaying a reply or restoring tab history. Earlier replies can omit offsets.
